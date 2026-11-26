@@ -320,3 +320,92 @@ tener éxito. Repite con el UUID propio para verificar el acceso autorizado y
 prueba abrir la URL pública del objeto sin sesión. El panel de Storage tiene
 permisos de administrador y sirve para inspeccionar los objetos. Las pruebas
 automáticas no ejecutan estas comprobaciones contra el proyecto remoto.
+
+## Avance 6 · Recuperación de contraseña en Android
+
+En **Iniciar sesión**, pulsa **¿Olvidaste tu contraseña?**. Si ya escribiste
+tu correo, el formulario lo reutiliza. Supabase envía el enlace cuando
+corresponde y la aplicación muestra el mismo mensaje de confirmación sin
+indicar si la dirección tiene una cuenta. Los límites de envío los aplica
+Supabase. Cada formulario impide el doble envío mientras espera la respuesta.
+
+### Configuración de Supabase
+
+1. Abre **Authentication > URL Configuration** en el proyecto Supabase.
+   Agrega exactamente `com.retroquiz.aventuramultiverso://auth/recuperar`
+   en **Redirect URLs** y guarda. Usa la entrada exacta, sin comodines.
+   El **Site URL** existente sigue siendo el destino predeterminado del registro.
+2. En **Authentication > Email Templates > Reset Password**, comprueba que
+   el botón del mensaje apunte a `{{ .ConfirmationURL }}`. La plantilla
+   predeterminada ya lo incluye. Esa URL permite que Supabase verifique el
+   enlace antes de redirigir a Android.
+3. Si usas el SMTP predeterminado, prueba con una cuenta confirmada cuyo
+   correo pertenezca al equipo del proyecto. Para entregar a otros usuarios,
+   configura un proveedor en **Authentication > SMTP Settings**. Si el
+   proveedor reescribe enlaces mediante seguimiento de clics, desactívalo
+   para los correos de autenticación.
+
+[Redirecciones de Supabase](https://supabase.com/docs/guides/auth/redirect-urls)
+· [Plantillas de correo](https://supabase.com/docs/guides/auth/auth-email-templates)
+· [SMTP de Supabase](https://supabase.com/docs/guides/auth/auth-smtp)
+
+### Ejecutar y comprobar en Android
+
+- **Android Studio.** Abre `D:\Flutter_Proyectos\retroquiz` como proyecto
+  Flutter, ejecuta `flutter pub get` y selecciona un emulador Android o un
+  dispositivo físico. En **Run > Edit Configurations**, selecciona la
+  configuración Flutter de `lib/main.dart`. Agrega
+  `--dart-define=SUPABASE_PUBLISHABLE_KEY=TU_PUBLISHABLE_KEY` a **Additional
+  run args**, sustituye el marcador y ejecuta con **Run**.
+- **VS Code.** Abre la misma carpeta, inicia el emulador y ejecuta estos
+  comandos desde la terminal integrada de PowerShell. Usa el identificador
+  Android que muestre `flutter devices`.
+
+```powershell
+Set-Location 'D:\Flutter_Proyectos\retroquiz'
+flutter pub get
+flutter devices
+$retroquizAndroidId = Read-Host 'ID del dispositivo Android'
+$retroquizPublishableKey = Read-Host 'Publishable key de Supabase'
+flutter run -d $retroquizAndroidId "--dart-define=SUPABASE_PUBLISHABLE_KEY=$retroquizPublishableKey"
+```
+
+Si ya tenías la app abierta, detén la ejecución y vuelve a compilar para
+instalar el cambio del manifiesto de Android.
+
+1. Con una cuenta de prueba confirmada, entra a **Iniciar sesión** y pulsa
+   **¿Olvidaste tu contraseña?**. Prueba un correo vacío y uno mal escrito,
+   luego envía el correo de la cuenta y comprueba la confirmación.
+2. Abre el correo en el navegador o cliente de correo del **mismo emulador o
+   teléfono** que solicitó el enlace. Mantén RetroQuiz en segundo plano y
+   pulsa el enlace. Android debe abrir la pantalla **Nueva contraseña**.
+3. Prueba una contraseña débil y una confirmación distinta. Escribe una nueva
+   contraseña válida, confirma y pulsa **Actualizar contraseña**. Comprueba
+   el aviso de éxito y el regreso a **Iniciar sesión**. Prueba que la
+   contraseña anterior se rechaza y que la nueva abre el mapa.
+4. Vuelve a abrir el enlace usado. Si el navegador devuelve el error a
+   RetroQuiz, debe aparecer un aviso para solicitar otro. Solicita un enlace
+   nuevo respetando los límites de Supabase, cierra la app sin borrar sus
+   datos y abre el nuevo correo para comprobar el arranque desde el enlace.
+5. Para probar la falta de conexión, corta la red antes de enviar el correo
+   o de actualizar la contraseña, comprueba el aviso y vuelve a intentarlo
+   al reconectar. Si falla el canje después de que Android abre RetroQuiz,
+   usa **Reintentar** en el aviso. Si el enlace ya venció o el navegador
+   consumió el enlace antes de abrir la app, solicita uno nuevo.
+
+### Seguridad y alcance
+
+Android entrega la URL a `app_links` cuando RetroQuiz ya está abierto y
+cuando el enlace inicia la aplicación. Flutter acepta el código PKCE en la
+ruta configurada y lo canjea con el verificador guardado en la instalación
+que pidió el enlace. Abrir el correo desde otro equipo o borrar los datos de
+la app impide completar ese canje.
+
+El cliente de recuperación mantiene su sesión temporal en memoria, fuera del
+cliente que usa el mapa. Se requiere el tipo de evento `passwordRecovery` y
+una sesión vigente para llamar a `updateUser`. Al terminar o cancelar, la
+aplicación borra la sesión local y solicita su revocación en Supabase. El
+formulario se habilita en Android con `SUPABASE_PUBLISHABLE_KEY`. Las pruebas
+automatizadas simulan la autenticación y la llegada de enlaces. La entrega
+del correo, la apertura desde Android y el nuevo inicio de sesión requieren
+la comprobación manual descrita arriba.

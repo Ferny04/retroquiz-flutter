@@ -6,6 +6,7 @@ import '../services/auth_service.dart';
 import '../services/avatar_service.dart';
 import '../services/progress_service.dart';
 import '../utils/auth_validators.dart';
+import 'forgot_password_screen.dart';
 import 'register_screen.dart';
 import 'world_map_screen.dart';
 
@@ -98,7 +99,7 @@ class _LoginScreenState extends State<LoginScreen> {
         email: _emailController.text.trim(),
         password: _passwordController.text,
       );
-      if (!mounted) return;
+      if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
       if (authenticated) {
         _passwordController.clear();
         await Navigator.pushReplacement(
@@ -234,7 +235,30 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 24),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed:
+                            _loading ||
+                                !widget.authService.passwordRecoveryAvailable
+                            ? null
+                            : () {
+                                FocusScope.of(context).unfocus();
+                                Navigator.push<void>(
+                                  context,
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => ForgotPasswordScreen(
+                                      authService: widget.authService,
+                                      initialEmail: _emailController.text
+                                          .trim(),
+                                    ),
+                                  ),
+                                );
+                              },
+                        child: const Text('¿Olvidaste tu contraseña?'),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
                     if (_message != null) ...[
                       Semantics(
                         liveRegion: true,
@@ -275,7 +299,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                   ),
                                 ),
                               );
-                              if (!context.mounted || authenticated != true) {
+                              if (!context.mounted ||
+                                  authenticated != true ||
+                                  ModalRoute.of(context)?.isCurrent == false) {
                                 return;
                               }
                               _passwordController.clear();
