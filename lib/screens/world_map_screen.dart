@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../models/world.dart';
 import '../models/world_progress.dart';
 import '../services/avatar_service.dart';
 import '../services/progress_service.dart';
+import '../services/question_service.dart';
 import '../widgets/player_avatar_button.dart';
 import 'quiz_screen.dart';
 
@@ -11,11 +13,13 @@ class WorldMapScreen extends StatefulWidget {
     super.key,
     this.isDemo = true,
     this.progressService = const UnavailableProgressService(),
+    this.questionService,
     this.avatarService,
   });
 
   final bool isDemo;
   final ProgressService progressService;
+  final QuestionService? questionService;
   final AvatarService? avatarService;
 
   @override
@@ -23,12 +27,13 @@ class WorldMapScreen extends StatefulWidget {
 }
 
 class _WorldMapScreenState extends State<WorldMapScreen> {
-  WorldProgress? _progress;
+  PlayerProgress? _progress;
   bool _loading = false;
   String? _error;
 
-  bool get _secondWorldUnlocked =>
-      !widget.isDemo && _progress?.completed == true;
+  bool _isUnlocked(World world) =>
+      world.order == 1 ||
+      (!widget.isDemo && _progress?.isUnlocked(world) == true);
 
   @override
   void initState() {
@@ -44,7 +49,7 @@ class _WorldMapScreenState extends State<WorldMapScreen> {
       _progress = null;
     });
     try {
-      final progress = await widget.progressService.loadVolcanicProgress();
+      final progress = await widget.progressService.loadProgress();
       if (!mounted) return;
       setState(() => _progress = progress);
     } catch (_) {
@@ -58,47 +63,41 @@ class _WorldMapScreenState extends State<WorldMapScreen> {
     }
   }
 
-  Future<void> _openVolcanicWorld() async {
+  Future<void> _openWorld(World world) async {
+    if (_loading || !_isUnlocked(world)) return;
+    if (!world.isPlayable) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${world.name} desbloqueado · Próximamente')),
+      );
+      return;
+    }
     await Navigator.push(
       context,
       MaterialPageRoute<void>(
         builder: (context) => QuizScreen(
+          world: world,
           isDemo: widget.isDemo,
           progressService: widget.progressService,
+          questionService: widget.questionService,
         ),
       ),
     );
     if (mounted) await _loadProgress();
   }
 
-  void _showSecondWorld() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Reino Arcoíris desbloqueado. Sus preguntas estarán disponibles próximamente.',
-        ),
-      ),
-    );
+  String _worldStatus(World world, bool unlocked, WorldProgress? progress) {
+    if (!unlocked) {
+      return world.isPlayable ? 'Bloqueado' : 'Bloqueado · Próximamente';
+    }
+    if (progress?.completed == true) return 'Completado';
+    if (!world.isPlayable) return 'Desbloqueado · Próximamente';
+    return world.order == 1 ? 'Disponible' : 'Desbloqueado';
   }
 
   @override
   Widget build(BuildContext context) {
-    const nombres = [
-      'Planeta Volcánico',
-      'Reino Arcoíris',
-      'Planeta Glacial',
-      'Selva Cósmica',
-      'Ciudad Neón',
-      'Núcleo del Universo',
-    ];
-    const iconos = [
-      Icons.local_fire_department,
-      Icons.looks,
-      Icons.ac_unit,
-      Icons.forest,
-      Icons.location_city,
-      Icons.auto_awesome,
-    ];
+    final progress = _progress;
+    final nextWorld = worlds.where((world) => !_isUnlocked(world)).firstOrNull;
 
     return Scaffold(
       appBar: AppBar(
@@ -132,11 +131,16 @@ class _WorldMapScreenState extends State<WorldMapScreen> {
                     style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
-                  Text(
-                    _secondWorldUnlocked
-                        ? 'Reino Arcoíris desbloqueado. Próximamente tendrá preguntas.'
-                        : 'Completa el Planeta Volcánico para desbloquear Reino Arcoíris.',
-                  ),
+                  if (progress != null) ...[
+                    Text('Puntuación acumulada: ${progress.totalScore}'),
+                    if (nextWorld != null) ...[
+                      Text(
+                        '${nextWorld.name}: faltan ${progress.pointsUntil(nextWorld)} puntos.',
+                      ),
+                      if (!progress.previousWorldCompleted(nextWorld))
+                        Text('Completa ${worlds[nextWorld.order - 2].name}.'),
+                    ],
+                  ],
                   if (_loading) const LinearProgressIndicator(),
                   if (_error != null) ...[
                     Text(
@@ -148,90 +152,65 @@ class _WorldMapScreenState extends State<WorldMapScreen> {
                       child: const Text('Reintentar carga'),
                     ),
                   ],
-                  if (_progress != null)
-                    Text('Mejor puntuación: ${_progress!.bestScore}'),
                   const SizedBox(height: 20),
-                  for (int i = 0; i < nombres.length; i++)
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      decoration: BoxDecoration(
-                        color: i == 0
-                            ? const Color(0xFF432D32)
-                            : const Color(0xFF202338),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: i == 0 ? Colors.orangeAccent : Colors.white24,
-                        ),
-                      ),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(16),
-                        onTap: _loading
-                            ? null
-                            : i == 0
-                            ? _openVolcanicWorld
-                            : i == 1 && _secondWorldUnlocked
-                            ? _showSecondWorld
-                            : null,
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Row(
-                            children: [
-                              Icon(
-                                iconos[i],
-                                size: 36,
-                                color:
-                                    i == 0 || (i == 1 && _secondWorldUnlocked)
-                                    ? Colors.orangeAccent
-                                    : Colors.white38,
-                              ),
-                              const SizedBox(width: 16),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '${i + 1}. ${nombres[i]}',
-                                      style: const TextStyle(
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text('${i == 5 ? 20 : 10} preguntas'),
-                                    Text(
-                                      i == 0
-                                          ? _progress?.completed == true
-                                                ? 'Completado'
-                                                : 'Disponible'
-                                          : i == 1 && _secondWorldUnlocked
-                                          ? 'Desbloqueado · Próximamente'
-                                          : 'Bloqueado',
-                                      style: TextStyle(
-                                        color: i == 0
-                                            ? Colors.orangeAccent
-                                            : Colors.white54,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Icon(
-                                i == 0 || (i == 1 && _secondWorldUnlocked)
-                                    ? Icons.lock_open
-                                    : Icons.lock,
-                                color:
-                                    i == 0 || (i == 1 && _secondWorldUnlocked)
-                                    ? Colors.orangeAccent
-                                    : Colors.white38,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
+                  for (final world in worlds) _buildWorld(world, progress),
                 ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWorld(World world, PlayerProgress? progress) {
+    final unlocked = _isUnlocked(world);
+    final record = progress?.byWorld[world.id];
+    final accent = unlocked ? world.accent : Colors.white38;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: world.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: world.order == 1 ? world.accent : Colors.white24,
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: !_loading && unlocked ? () => _openWorld(world) : null,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Icon(world.icon, size: 36, color: accent),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${world.order}. ${world.name}',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text('${world.questionCount} preguntas'),
+                    Text(
+                      _worldStatus(world, unlocked, record),
+                      style: TextStyle(
+                        color: unlocked ? world.accent : Colors.white54,
+                      ),
+                    ),
+                    if (progress != null && world.isPlayable)
+                      Text('Mejor puntuación: ${record?.bestScore ?? '—'}'),
+                  ],
+                ),
+              ),
+              Icon(unlocked ? Icons.lock_open : Icons.lock, color: accent),
+            ],
           ),
         ),
       ),

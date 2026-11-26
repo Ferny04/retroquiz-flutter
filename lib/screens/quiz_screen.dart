@@ -2,25 +2,32 @@ import 'package:flutter/material.dart';
 
 import '../data/questions_data.dart';
 import '../models/question.dart';
+import '../models/world.dart';
 import '../services/progress_service.dart';
+import '../services/question_service.dart';
 import 'quiz_result_screen.dart';
 
 class QuizScreen extends StatefulWidget {
   const QuizScreen({
     super.key,
+    required this.world,
     this.isDemo = true,
     this.progressService = const UnavailableProgressService(),
+    this.questionService,
   });
 
+  final World world;
   final bool isDemo;
   final ProgressService progressService;
+  final QuestionService? questionService;
 
   @override
   State<QuizScreen> createState() => _QuizScreenState();
 }
 
 class _QuizScreenState extends State<QuizScreen> {
-  late final List<Question> _questions;
+  List<Question>? _questions;
+  bool _questionLoadFailed = false;
   int _questionIndex = 0;
   int _correctAnswers = 0;
   int? _selectedAnswer;
@@ -30,8 +37,27 @@ class _QuizScreenState extends State<QuizScreen> {
   @override
   void initState() {
     super.initState();
-    _questions = selectGameQuestions();
     _userId = widget.isDemo ? null : widget.progressService.currentUserId;
+    final service = widget.questionService;
+    if (widget.isDemo || service == null) {
+      _questions = selectGameQuestions(count: widget.world.questionCount);
+    } else {
+      _loadQuestions(service);
+    }
+  }
+
+  Future<void> _loadQuestions(QuestionService service) async {
+    if (_questionLoadFailed) setState(() => _questionLoadFailed = false);
+    try {
+      final bank = await service.loadQuestions();
+      final questions = selectGameQuestions(
+        count: widget.world.questionCount,
+        bank: bank,
+      );
+      if (mounted) setState(() => _questions = questions);
+    } catch (_) {
+      if (mounted) setState(() => _questionLoadFailed = true);
+    }
   }
 
   void _answer(int index) {
@@ -39,7 +65,7 @@ class _QuizScreenState extends State<QuizScreen> {
     if (_selectedAnswer != null) return;
     setState(() {
       _selectedAnswer = index;
-      if (index == _questions[_questionIndex].correctAnswerIndex) {
+      if (index == _questions![_questionIndex].correctAnswerIndex) {
         _correctAnswers++;
       }
     });
@@ -47,15 +73,17 @@ class _QuizScreenState extends State<QuizScreen> {
 
   Future<void> _nextQuestion() async {
     if (_selectedAnswer == null || _finished) return;
-    if (_questionIndex == _questions.length - 1) {
+    final questions = _questions!;
+    if (_questionIndex == questions.length - 1) {
       _finished = true;
       // Espera el resultado antes de cerrar la partida y recargar el mapa.
       await Navigator.push(
         context,
         MaterialPageRoute<void>(
           builder: (context) => QuizResultScreen(
+            world: widget.world,
             correctAnswers: _correctAnswers,
-            totalQuestions: _questions.length,
+            totalQuestions: questions.length,
             isDemo: widget.isDemo,
             userId: _userId,
             progressService: widget.progressService,
@@ -73,29 +101,53 @@ class _QuizScreenState extends State<QuizScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final question = _questions[_questionIndex];
+    final world = widget.world;
+    final questions = _questions;
+    if (questions == null) {
+      return Scaffold(
+        appBar: AppBar(title: Text(world.name)),
+        body: Center(
+          child: _questionLoadFailed
+              ? Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'No se pudieron cargar las preguntas. Revisa tu conexión.',
+                      ),
+                      TextButton(
+                        onPressed: () =>
+                            _loadQuestions(widget.questionService!),
+                        child: const Text('Reintentar carga'),
+                      ),
+                    ],
+                  ),
+                )
+              : const CircularProgressIndicator(),
+        ),
+      );
+    }
+    final question = questions[_questionIndex];
     final answered = _selectedAnswer != null;
     final correct = _selectedAnswer == question.correctAnswerIndex;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Planeta Volcánico')),
+      appBar: AppBar(title: Text(world.name)),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 600),
             child: SingleChildScrollView(
+              key: ValueKey(question.id),
               padding: const EdgeInsets.all(20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Icon(
-                    Icons.local_fire_department,
-                    color: Colors.orangeAccent,
-                    size: 48,
-                  ),
+                  Icon(world.icon, color: world.accent, size: 48),
                   const SizedBox(height: 16),
                   Text(
-                    'Pregunta ${_questionIndex + 1} de ${_questions.length}',
+                    'Pregunta ${_questionIndex + 1} de ${questions.length}',
                     style: const TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
@@ -103,18 +155,18 @@ class _QuizScreenState extends State<QuizScreen> {
                   ),
                   const SizedBox(height: 8),
                   LinearProgressIndicator(
-                    value: (_questionIndex + 1) / _questions.length,
-                    color: Colors.orangeAccent,
-                    backgroundColor: const Color(0xFF432D32),
+                    value: (_questionIndex + 1) / questions.length,
+                    color: world.accent,
+                    backgroundColor: world.surface,
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'Puntos: ${_correctAnswers * 100}',
-                    style: const TextStyle(color: Colors.orangeAccent),
+                    'Puntos: ${_correctAnswers * pointsPerCorrectAnswer}',
+                    style: TextStyle(color: world.accent),
                   ),
                   const SizedBox(height: 20),
                   Card(
-                    color: const Color(0xFF432D32),
+                    color: world.surface,
                     child: Padding(
                       padding: const EdgeInsets.all(20),
                       child: Column(
@@ -122,7 +174,7 @@ class _QuizScreenState extends State<QuizScreen> {
                         children: [
                           Text(
                             question.category,
-                            style: const TextStyle(color: Colors.orangeAccent),
+                            style: TextStyle(color: world.accent),
                           ),
                           const SizedBox(height: 12),
                           Text(
@@ -183,7 +235,7 @@ class _QuizScreenState extends State<QuizScreen> {
                               tween: Tween<double>(begin: 0, end: 1),
                               duration: const Duration(milliseconds: 300),
                               child: const Text(
-                                '+100 puntos',
+                                '+$pointsPerCorrectAnswer puntos',
                                 style: TextStyle(
                                   color: Colors.greenAccent,
                                   fontSize: 20,
@@ -214,11 +266,11 @@ class _QuizScreenState extends State<QuizScreen> {
                     FilledButton(
                       onPressed: _nextQuestion,
                       style: FilledButton.styleFrom(
-                        backgroundColor: Colors.orangeAccent,
+                        backgroundColor: world.accent,
                         foregroundColor: const Color(0xFF101329),
                       ),
                       child: Text(
-                        _questionIndex == _questions.length - 1
+                        _questionIndex == questions.length - 1
                             ? 'Ver resultado'
                             : 'Siguiente pregunta',
                       ),

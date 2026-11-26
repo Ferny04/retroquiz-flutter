@@ -1,7 +1,7 @@
 # RetroQuiz: Aventura Multiverso
 
-El quinto avance agrega un avatar por cuenta en Supabase Storage. El mapa
-muestra la imagen al iniciar sesión y permite cambiarla desde el icono de perfil.
+El séptimo avance incorpora el banco oficial y habilita Planeta Volcánico y
+Reino Arcoíris. El mapa recupera el récord de cada mundo y la puntuación acumulada.
 
 ## Alcance actual
 
@@ -16,14 +16,219 @@ muestra la imagen al iniciar sesión y permite cambiarla desde el icono de perfi
   progreso. Si el SDK conserva una sesión anterior, este botón solo abre la demo
   y no modifica esa sesión. La demo tampoco consulta ni permite cambiar avatares.
 - Avatar privado para cuentas autenticadas. Acepta JPG y PNG de hasta 2 MB.
-- Planeta Volcánico: 10 preguntas por partida desde el banco local de 24 preguntas
-  de seis categorías, preguntas y respuestas aleatorias, puntuación y resultados.
-- Al terminar las 10 preguntas con sesión, guarda el mundo como completado y
-  conserva la mejor puntuación. Completar significa terminar, incluso con 0 aciertos.
-- Reino Arcoíris se desbloquea al recuperar ese progreso. Al tocarlo muestra un
-  aviso de próximas preguntas; los mundos del tres al seis siguen bloqueados.
+- Planeta Volcánico y Reino Arcoíris comparten el cuestionario, la pantalla de
+  resultados y el banco de 180 preguntas de seis categorías.
+- El total acumulado suma el mejor récord de cada mundo. Una expedición
+  terminada cuenta como completada, incluso con 0 aciertos.
+- Reino Arcoíris requiere completar Planeta Volcánico y acumular 700 puntos.
+  El mapa distingue los mundos bloqueados de los cuestionarios pendientes.
+- Recuperación de contraseña en Android con enlace y PKCE.
 
-No hay ranking, vidas, modo ultradifícil ni nuevos planetas jugables.
+Consulta las [reglas y pruebas del séptimo avance](#séptimo-avance-de-banco-oficial-y-progresión).
+
+## Séptimo avance de banco oficial y progresión
+
+| Orden | Mundo | ID | Preguntas | Puntos para entrar | Puntuación máxima | Cuestionario |
+| ---: | --- | --- | ---: | ---: | ---: | --- |
+| 1 | Planeta Volcánico | `volcanic` | 10 | 0 | 1000 | Jugable |
+| 2 | Reino Arcoíris | `rainbow` | 10 | 700 | 1000 | Jugable |
+| 3 | Planeta Glacial | `glacial` | 10 | 1500 | 1000 | Próximamente |
+| 4 | Selva Cósmica | `cosmic` | 10 | 2300 | 1000 | Próximamente |
+| 5 | Ciudad Neón | `neon` | 10 | 3200 | 1000 | Próximamente |
+| 6 | Núcleo del Universo | `core` | 20 | 4200 | 2000 | Próximamente |
+
+La aventura completa contempla 70 preguntas y un máximo de 7000 puntos. Cada
+acierto da 100 puntos. A partir del segundo mundo se debe completar el anterior y
+alcanzar el umbral acumulado. El mapa consulta los récords en una sola petición,
+suma el mejor resultado de cada mundo y recarga el total al regresar de la
+partida. Los puntos se conservan al desbloquear mundos. Planeta Glacial muestra
+**Desbloqueado · Próximamente** al completar Reino Arcoíris y llegar a 1500.
+
+`World` reúne el ID, el orden, la ambientación, la cantidad de preguntas, el
+umbral y la disponibilidad. `QuizScreen` usa ese modelo para configurar la
+partida y `QuizResultScreen` usa el mismo mundo para identificar el resultado.
+El servidor devuelve el récord anterior y el guardado. En la demostración,
+solo se abre Planeta Volcánico y se usa el banco local. El repaso, los cuatro
+cuestionarios restantes y el reconocimiento final quedan para próximos avances.
+
+### Banco oficial
+
+La fuente de la aplicación es
+[`lib/data/official_questions.dart`](lib/data/official_questions.dart). Cada
+`Question` contiene un ID de tres dígitos, categoría, enunciado, cuatro
+opciones y el índice de la respuesta correcta. Las partidas autenticadas
+consultan `public.question_bank` en una petición. La vista reúne las seis
+tablas especificadas en la portada del PDF.
+
+| Categoría | IDs | Números impresos incorporados | Preguntas | Tabla |
+| --- | --- | --- | ---: | --- |
+| Música | 001–030 | 1–30 | 30 | `questions_music` |
+| Videojuegos | 031–060 | 145–174 | 30 | `questions_gaming` |
+| Cine | 061–090 | 37–66 | 30 | `questions_cinema` |
+| Historia | 091–120 | 109–138 | 30 | `questions_history` |
+| Ciencias | 121–150 | 73–102 | 30 | `questions_science` |
+| Geografía | 151–180 | 103–132 | 30 | `questions_geography` |
+
+`selectGameQuestions` agrupa y mezcla las preguntas por categoría. Por ronda,
+mezcla el orden de categorías y toma una pregunta de cada grupo. Al comenzar
+otra ronda evita repetir la última categoría si hay otra disponible. Baraja
+una copia de las opciones y vuelve a localizar la respuesta correcta. En 10
+preguntas aparecen una o dos de cada categoría. En 20 aparecen tres o cuatro.
+Entre partidas se pueden volver a seleccionar preguntas ya vistas.
+
+La extracción de las 27 páginas comprobó el texto de **Correcta** contra la
+opción indicada, las tres letras de **Incorrectas**, la unicidad de los
+enunciados y los rangos. Se unieron cortes de línea, se normalizaron espacios
+y se convirtieron ligaduras tipográficas a sus letras. Se repitió la extracción
+en modo texto y se cotejaron los 180 registros con Dart y PostgreSQL, campo
+por campo. Las 24 preguntas anteriores correspondían a temas y respuestas
+presentes en el PDF. Ocho enunciados coincidían literalmente. El banco nuevo
+tomó la redacción y las opciones de la fuente oficial.
+
+Los números impresos dentro de las secciones se superponen. Con autorización
+del autor, se asignaron los IDs según el rango de la portada y el orden de
+cada sección. Historia tenía 31 entradas y se omitió la 139 impresa (Space
+Invaders). En la 039, impresa como 153, se recuperó «Electronic Arts» de la
+versión anterior como opción D porque C y D decían «Valve». Se conservó
+«id Software» como respuesta correcta. Otras observaciones para revisión
+editorial conservan el enunciado y la clave originales.
+
+| ID de la app | Número impreso | Observación |
+| --- | ---: | --- |
+| 015 | 15 | El enunciado atribuye el Óscar de Billie Eilish a «Bad Guy». La Academia registra «No Time to Die» y «What Was I Made For?». [Academia 2022](https://www.oscars.org/oscars/ceremonies/2022) · [Academia 2024](https://www.oscars.org/oscars/ceremonies/2024) |
+| 022 | 22 | El enunciado habla de la primera mujer latina y del primer lugar del Hot 100. La clave indica a Peso Pluma y la canción llegó al número 4 de ese listado. [Billboard Music Awards](https://www.youtube.com/watch?v=3KkylhMEn94) · [Historial de la lista](https://www.chartvault.fm/song/41585/ella-baila-sola-eslabon-armado-x-peso-pluma) |
+| 045 | 159 | La pista del caparazón azul apunta a Mario Kart 64. El enunciado nombra Super Mario Kart. [Manual de Nintendo](https://www.nintendo.com/eu/media/downloads/games_8/emanuals/nintendo_8/Manual_Nintendo64_MarioKart64_EN.pdf) |
+| 088 | 64 | El verbo «interpreta» apunta a un intérprete. Las opciones son personajes y la clave marca a Leeloo. |
+| 089 | 65 | La pregunta de Michael Knight se refiere a una serie de televisión incluida en Cine. |
+| 129 | 81 | La pregunta usa una atribución singular. Wallace desarrolló una explicación similar de forma independiente. [Smithsonian Libraries](https://www.sil.si.edu/ondisplay/heraldsofscience/heralds_books.cfm?category=zoology) |
+| 137 | 89 | El primer borrador del genoma humano se anunció en 2000. La publicación y el análisis inicial datan de 2001. [Cronología del NHGRI](https://www.genome.gov/human-genome-project/timeline) |
+| 150 | 102 | El enunciado dice que Webb sustituyó a Hubble en 2021. La NASA describe operaciones simultáneas con capacidades diferentes. [NASA](https://science.nasa.gov/mission/hubble/overview/faqs/) |
+| 151 | 103 | La clave marca Amazonas. El resultado depende de la definición de la fuente y la desembocadura. [Guinness World Records](https://www.guinnessworldrecords.com/world-records/longest-river) |
+
+El [generador SQL](tool/generate_question_migration.dart) lee la lista Dart y
+genera `007_question_bank.sql`. Usa este comando para comprobar la coincidencia
+entre ambos archivos.
+
+```powershell
+dart run tool/generate_question_migration.dart --check
+```
+
+### Aplicar las migraciones del séptimo avance
+
+1. Selecciona el proyecto Supabase existente y abre **SQL Editor > New query**
+   con el rol `postgres`. Verifica que las migraciones 004 y 005 ya se aplicaron.
+   Ejecuta las consultas de lectura de abajo antes de cambiar el esquema y
+   guarda el resultado de tu cuenta para compararlo después.
+2. Abre [006_multi_world_progress.sql](supabase/migrations/006_multi_world_progress.sql)
+   en VS Code. Copia todo el archivo, de `begin;` a `commit;`, al SQL Editor y
+   pulsa **Run**. Comprueba que la ejecución termine correctamente.
+3. En una consulta nueva, repite con
+   [007_question_bank.sql](supabase/migrations/007_question_bank.sql). Si alguna
+   tabla de preguntas o la vista ya existe en ese proyecto, revisa su esquema
+   y contenido antes de aplicar 007. La migración crea las tablas y la vista
+   con sus permisos en una transacción.
+4. Ejecuta de nuevo las consultas de verificación. La fila volcánica y el objeto
+   del avatar deben coincidir con los datos que anotaste antes del paso 2.
+   En el banco deben aparecer seis filas de conteo con 30 preguntas cada una.
+
+```sql
+-- Consulta previa para confirmar los objetos del proyecto.
+select name, to_regclass('public.' || name) as objeto
+from (values ('world_progress'), ('question_bank'), ('questions_music'),
+             ('questions_gaming'), ('questions_cinema'), ('questions_history'),
+             ('questions_science'), ('questions_geography')) as names(name);
+
+-- Obtén tu UUID en Authentication > Users y sustituye el UUID de ejemplo.
+select world_id, best_score, completed
+from public.world_progress
+where user_id = '00000000-0000-0000-0000-000000000000'::uuid
+order by world_id;
+
+select coalesce(sum(best_score), 0) as puntos_acumulados
+from public.world_progress
+where user_id = '00000000-0000-0000-0000-000000000000'::uuid;
+
+select id, public, file_size_limit, allowed_mime_types
+from storage.buckets where id = 'player-avatars';
+
+select bucket_id, name, updated_at
+from storage.objects
+where bucket_id = 'player-avatars'
+  and name = '00000000-0000-0000-0000-000000000000/avatar';
+
+-- Ejecuta después de aplicar 007.
+select category, count(*) as preguntas, min(id) as primero, max(id) as ultimo
+from public.question_bank
+group by category
+order by min(id);
+
+select
+  has_table_privilege('authenticated', 'public.world_progress', 'SELECT') as leer_progreso,
+  has_table_privilege('authenticated', 'public.world_progress', 'UPDATE') as editar_progreso,
+  has_function_privilege('authenticated', 'public.complete_world(text, integer)', 'EXECUTE') as guardar,
+  has_table_privilege('authenticated', 'public.question_bank', 'SELECT') as leer_banco,
+  has_table_privilege('anon', 'public.question_bank', 'SELECT') as leer_banco_anon;
+```
+
+Los permisos esperados de la última consulta son `true, false, true, true,
+false`. SQL Editor con rol `postgres` tiene acceso administrativo. Comprueba
+la separación real de cuentas desde la aplicación con dos usuarios.
+
+006 conserva la tabla y su clave primaria `(user_id, world_id)`, amplía los
+identificadores admitidos y valida los límites de puntuación. La RPC
+`complete_world` usa `auth.uid()`, verifica el mundo anterior y el total,
+serializa por cuenta y aplica `greatest` en el guardado. La RPC original
+`complete_volcanic_world` llama a esa misma lógica. RLS permite leer el progreso
+propio y solo la RPC puede escribir con la cuenta autenticada. El cliente
+calcula los aciertos, por lo que un resultado dentro del rango puede enviarse
+sin que el servidor pueda demostrar que se respondieron las preguntas.
+
+007 crea seis tablas con RLS y permiso de lectura para `authenticated`, y una
+vista `security_invoker` que respeta los permisos de las tablas. Los permisos
+de escritura quedan reservados a la administración. El SDK tiene un límite
+de espera de 15 segundos por petición. Si falla el guardado, se puede reintentar
+desde resultados. Un reintento tras perder la respuesta puede mostrar como
+récord anterior el valor que acababa de guardar el servidor.
+
+### Comprobar el séptimo avance en Android
+
+1. Abre **Device Manager** en Android Studio y arranca el Pixel 10. En la
+   configuración Flutter de `lib/main.dart`, agrega
+   `--dart-define=SUPABASE_PUBLISHABLE_KEY=TU_CLAVE_PUBLICABLE` a **Additional run
+   args**. En VS Code abre el proyecto en `D:\Flutter_Proyectos\retroquiz`,
+   selecciona el Pixel 10 con **Flutter: Select Device** y usa el comando
+   PowerShell de [ejecución](#ejecutar-desde-powershell) con `-d` si hace falta.
+2. Abre la demo. Termina Volcánico, verifica el aviso de guardado omitido y
+   comprueba que Arcoíris siga bloqueado. También prueba sin conexión.
+3. Inicia sesión con tu cuenta existente. Comprueba el mismo récord volcánico
+   y la misma imagen de perfil que antes de migrar. En **Storage > player-avatars**
+   comprueba también el objeto de esa cuenta. Si tu récord anterior era menor
+   a 700, Arcoíris aparece bloqueado.
+4. Con una cuenta de prueba, termina Volcánico con 6 aciertos. El mapa debe
+   mostrar 600 puntos y Arcoíris bloqueado. Repite con 8 y después con 5.
+   El récord debe subir a 800 y conservarse ahí.
+5. Entra en Arcoíris. Confirma el icono, las diez preguntas y la pantalla de
+   resultados del mundo. Termina con 6 aciertos y revisa el total de 1400.
+   Repite con 7 para llegar a 1500. Toca Glacial y verifica el aviso
+   **Próximamente**. Los récords esperados son 800 y 700.
+6. Cierra y abre la aplicación. Entra de nuevo y comprueba ambos récords.
+   Inicia sesión con otra cuenta y comprueba que vea sus propios récords y
+   su propio avatar. Prueba el desplazamiento hasta Núcleo del Universo.
+7. Abandona una partida antes de la última pregunta. En otra, corta la red
+   antes de guardar. Al reconectar, prueba **Reintentar guardado** y verifica
+   que exista una sola fila por mundo. Repite la desconexión al abrir un
+   cuestionario para probar **Reintentar carga**.
+8. Verifica registro y confirmación de correo con una cuenta de prueba.
+   Solicita recuperación y abre el enlace en el Android que lo solicitó.
+   Cambia la contraseña y vuelve a iniciar sesión. Comprueba también el
+   flujo de avatar privado del quinto avance.
+
+Las pruebas unitarias cubren el banco, la mezcla y las reglas del mapa. Las de
+widgets recorren ambas expediciones, la de 20 preguntas, el regreso al mapa y
+los errores de carga y guardado. Los servicios usan un cliente Supabase con
+HTTP simulado. Las migraciones se probaron en PostgreSQL aislado con roles y
+datos ficticios. La validación de PostgREST, Auth, PKCE y Storage en el Supabase
+del proyecto forma parte de la prueba manual de Android.
 
 ## Configurar Supabase
 
@@ -34,17 +239,17 @@ No hay ranking, vidas, modo ultradifícil ni nuevos planetas jugables.
 3. Obtén la **Publishable key** en la configuración de claves API del proyecto.
    Debe comenzar con `sb_publishable_`. Pásala al ejecutar o compilar.
 4. Con **Confirm email** activado, revisa la configuración del envío de correo y
-   la **Site URL** usada por el enlace de confirmación. Este avance no agrega
-   enlaces profundos: confirma en el navegador y regresa a la app para iniciar
-   sesión manualmente.
+   la **Site URL** usada por el enlace de confirmación. Confirma en el navegador
+   y regresa a la app para iniciar sesión manualmente. El enlace de recuperación
+   de contraseña se configura por separado como se indica en el sexto avance.
 5. Si estás preparando un proyecto vacío, aplica una sola vez la
    [migración de progreso](supabase/migrations/004_world_progress.sql).
-6. Para el quinto avance, revisa la
+6. Si la migración de avatares está pendiente, revisa la
    [migración de avatares](supabase/migrations/005_player_avatars.sql) y ejecútala
-   completa una vez en **SQL Editor > New query**. Si el proyecto ya tiene
-   `world_progress`, ejecuta únicamente la migración de avatares.
+   completa una vez en **SQL Editor > New query**.
 7. En **Storage**, comprueba que `player-avatars` sea privado, que tenga un límite
    de 2 MB por archivo y que permita `image/jpeg` y `image/png`.
+8. Aplica [006 y 007 en ese orden](#aplicar-las-migraciones-del-séptimo-avance).
 
 No pongas claves reales en código, README, pruebas o archivos versionados. Nunca
 uses una clave secreta `sb_secret_`, una clave `service_role` ni la contraseña de
@@ -80,7 +285,7 @@ Requiere Flutter 3.47.0 o superior con Dart `^3.13.2`, un dispositivo/emulador o
 destino de escritorio/web configurado, y conexión a Internet para autenticar.
 
 ```powershell
-Set-Location 'C:\Flutter_Proyectos\retroquiz'
+Set-Location 'D:\Flutter_Proyectos\retroquiz'
 flutter pub get
 flutter devices
 # Pega la Publishable key al solicitarla; no la escribas en archivos del repo.
@@ -171,6 +376,9 @@ Referencias oficiales: [inicialización de Flutter](https://supabase.com/docs/re
 [registro y confirmación de correo](https://supabase.com/docs/reference/dart/auth-signup).
 
 ## Cuarto avance: cómo funciona el progreso
+
+Esta sección describe el comportamiento histórico de la migración 004.
+Para la versión actual, usa las reglas y pruebas del séptimo avance.
 
 La tabla nueva `world_progress` contiene `user_id`, `world_id` (`volcanic`),
 `best_score` (0–1000, múltiplos de 100) y `completed`. La clave primaria combina

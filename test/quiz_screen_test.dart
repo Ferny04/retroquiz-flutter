@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:retroquiz/data/questions_data.dart';
+import 'package:retroquiz/models/world.dart';
+import 'package:retroquiz/screens/quiz_screen.dart';
 import 'package:retroquiz/screens/world_map_screen.dart';
 
 void main() {
@@ -168,7 +170,39 @@ void main() {
     });
   }
 
-  testWidgets('Los mundos del dos al seis no abren partidas', (tester) async {
+  testWidgets('El cuestionario reutilizable termina una partida de 20', (
+    tester,
+  ) async {
+    final core = worlds.last;
+    await tester.pumpWidget(MaterialApp(home: QuizScreen(world: core)));
+    for (var i = 1; i <= core.questionCount; i++) {
+      expect(find.text('Pregunta $i de 20'), findsOneWidget);
+      final question = questionsData.singleWhere(
+        (q) => find.text(q.text).evaluate().isNotEmpty,
+      );
+      final correctAnswer = question.options[question.correctAnswerIndex];
+      final button = find.byWidgetPredicate(
+        (w) =>
+            w is OutlinedButton &&
+            (w.child as Text).data!.substring(3) == correctAnswer,
+      );
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      final next = find.text(i == 20 ? 'Ver resultado' : 'Siguiente pregunta');
+      await tester.ensureVisible(next);
+      await tester.tap(next);
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Núcleo del Universo'), findsOneWidget);
+    expect(find.text('Correctas: 20'), findsOneWidget);
+    expect(find.text('Total de preguntas: 20'), findsOneWidget);
+    expect(find.text('Puntuación total: 2000'), findsOneWidget);
+  });
+
+  testWidgets('En demo los mundos del dos al seis no abren partidas', (
+    tester,
+  ) async {
     await tester.pumpWidget(const MaterialApp(home: WorldMapScreen()));
     for (final name in [
       '2. Reino Arcoíris',

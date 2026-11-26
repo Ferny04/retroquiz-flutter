@@ -4,19 +4,20 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:retroquiz/models/world.dart';
 import 'package:retroquiz/services/progress_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
   late SupabaseClient client;
   late SupabaseProgressService service;
-  Map<String, dynamic>? stored;
+  final stored = <String, Map<String, dynamic>>{};
   bool offline = false;
   int writes = 0;
   const userId = '00000000-0000-0000-0000-000000000001';
 
   setUp(() async {
-    stored = null;
+    stored.clear();
     offline = false;
     writes = 0;
     client = SupabaseClient(
@@ -44,27 +45,33 @@ void main() {
             request: request,
           );
         }
-        if (request.url.path.endsWith('/rpc/complete_volcanic_world')) {
+        if (request.url.path.endsWith('/rpc/complete_world')) {
           expect(request.method, 'POST');
           final body = jsonDecode(request.body) as Map<String, dynamic>;
-          expect(body.keys, ['p_score']);
+          expect(body.keys.toSet(), {'p_world_id', 'p_score'});
+          final worldId = body['p_world_id'] as String;
           final score = body['p_score'] as int;
           // Simula ON CONFLICT/GREATEST; el SQL real se verifica en Supabase.
-          final previous = stored?['best_score'] as int? ?? 0;
-          stored = {
+          final previous = stored[worldId]?['best_score'] as int?;
+          final best = previous ?? 0;
+          final row = stored[worldId] = {
             'user_id': userId,
-            'world_id': 'volcanic',
-            'best_score': score > previous ? score : previous,
+            'world_id': worldId,
+            'best_score': score > best ? score : best,
             'completed': true,
           };
           writes++;
-          return http.Response(jsonEncode(stored), 200, request: request);
+          return http.Response(
+            jsonEncode({...row, 'previous_best_score': previous}),
+            200,
+            request: request,
+          );
         }
         expect(request.url.path, '/rest/v1/world_progress');
         expect(request.url.queryParameters['user_id'], 'eq.$userId');
-        expect(request.url.queryParameters['world_id'], 'eq.volcanic');
+        expect(request.url.queryParameters.containsKey('world_id'), isFalse);
         return http.Response(
-          jsonEncode(stored == null ? [] : [stored]),
+          jsonEncode(stored.values.toList()),
           200,
           request: request,
         );
@@ -80,10 +87,13 @@ void main() {
   tearDown(() async => client.dispose());
 
   test('Guarda usuario, mundo, puntuación y estado completado', () async {
-    final progress = await service.saveVolcanicProgress(
+    final update = await service.saveProgress(
+      world: volcanicWorld,
       userId: userId,
       score: 600,
     );
+    final progress = update.progress;
+    expect(update.previousBestScore, isNull);
     expect(progress.userId, userId);
     expect(progress.worldId, 'volcanic');
     expect(progress.bestScore, 600);
@@ -93,20 +103,27 @@ void main() {
 
   test('Conserva el máximo y recupera desde otro servicio', () async {
     for (final score in [800, 200, 1000, 0]) {
-      await service.saveVolcanicProgress(userId: userId, score: score);
+      await service.saveProgress(
+        world: volcanicWorld,
+        userId: userId,
+        score: score,
+      );
     }
     final reopened = SupabaseProgressService(client);
-    expect((await reopened.loadVolcanicProgress())!.bestScore, 1000);
+    expect(
+      (await reopened.loadProgress()).byWorld['volcanic']!.bestScore,
+      1000,
+    );
     expect(writes, 4);
   });
 
-  test('Sin partida completada devuelve null', () async {
-    expect(await service.loadVolcanicProgress(), isNull);
+  test('Sin partida completada devuelve un mapa vacio', () async {
+    expect((await service.loadProgress()).byWorld, isEmpty);
   });
 
   test('No guarda si la sesión pertenece a otro usuario', () async {
     await expectLater(
-      service.saveVolcanicProgress(userId: 'otro', score: 100),
+      service.saveProgress(world: volcanicWorld, userId: 'otro', score: 100),
       throwsStateError,
     );
     expect(writes, 0);
@@ -115,29 +132,70 @@ void main() {
   test('Rechaza puntuaciones inválidas', () async {
     for (final score in [-100, 50, 1100]) {
       await expectLater(
-        service.saveVolcanicProgress(userId: userId, score: score),
+        service.saveProgress(
+          world: volcanicWorld,
+          userId: userId,
+          score: score,
+        ),
         throwsArgumentError,
       );
     }
     expect(writes, 0);
   });
 
+  test(
+    'Recupera ambos mundos en una consulta y devuelve el record previo',
+    () async {
+      await service.saveProgress(
+        world: volcanicWorld,
+        userId: userId,
+        score: 800,
+      );
+      final rainbow = worlds[1];
+      await service.saveProgress(world: rainbow, userId: userId, score: 700);
+      final update = await service.saveProgress(
+        world: rainbow,
+        userId: userId,
+        score: 500,
+      );
+      expect(update.previousBestScore, 700);
+      expect(update.progress.bestScore, 700);
+      final progress = await service.loadProgress();
+      expect(progress.byWorld.keys.toSet(), {'volcanic', 'rainbow'});
+      expect(progress.totalScore, 1500);
+    },
+  );
+
+  test('Agrupa dos guardados simultaneos del mismo resultado', () async {
+    await Future.wait([
+      for (var i = 0; i < 2; i++)
+        service.saveProgress(world: volcanicWorld, userId: userId, score: 800),
+    ]);
+    expect(writes, 1);
+  });
+
+  test('Rechaza un mundo sin cuestionario antes de llamar a la RPC', () async {
+    await expectLater(
+      service.saveProgress(world: worlds.last, userId: userId, score: 2000),
+      throwsArgumentError,
+    );
+    expect(writes, 0);
+  });
+
   test('Propaga errores de conexión para permitir reintentar', () async {
     offline = true;
+    await expectLater(service.loadProgress(), throwsA(isA<SocketException>()));
     await expectLater(
-      service.loadVolcanicProgress(),
-      throwsA(isA<SocketException>()),
-    );
-    await expectLater(
-      service.saveVolcanicProgress(userId: userId, score: 600),
+      service.saveProgress(world: volcanicWorld, userId: userId, score: 600),
       throwsA(isA<SocketException>()),
     );
     offline = false;
     expect(
-      (await service.saveVolcanicProgress(
+      (await service.saveProgress(
+        world: volcanicWorld,
         userId: userId,
         score: 600,
-      )).bestScore,
+      )).progress.bestScore,
       600,
     );
   });

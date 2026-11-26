@@ -4,17 +4,20 @@ import 'login_screen.dart';
 import '../services/auth_service.dart';
 import '../services/avatar_service.dart';
 import '../services/progress_service.dart';
+import '../services/question_service.dart';
 
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({
     super.key,
     this.authService = const UnavailableAuthService(),
     this.progressService = const UnavailableProgressService(),
+    this.questionService,
     this.avatarService,
   });
 
   final AuthService authService;
   final ProgressService progressService;
+  final QuestionService? questionService;
   final AvatarService? avatarService;
 
   @override
@@ -86,6 +89,7 @@ class WelcomeScreen extends StatelessWidget {
                           builder: (context) => LoginScreen(
                             authService: authService,
                             progressService: progressService,
+                            questionService: questionService,
                             avatarService: avatarService,
                           ),
                         ),

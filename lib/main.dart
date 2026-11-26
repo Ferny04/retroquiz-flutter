@@ -11,6 +11,7 @@ import 'screens/welcome_screen.dart';
 import 'services/auth_service.dart';
 import 'services/avatar_service.dart';
 import 'services/progress_service.dart';
+import 'services/question_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -19,6 +20,7 @@ Future<void> main() async {
   final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   AuthService authService = const UnavailableAuthService();
   ProgressService progressService = const UnavailableProgressService();
+  QuestionService? questionService;
   AvatarService? avatarService;
   Stream<Uri>? passwordRecoveryLinks;
   if (key.isNotEmpty && key.startsWith('sb_publishable_')) {
@@ -46,7 +48,8 @@ Future<void> main() async {
       );
       if (isAndroid) passwordRecoveryLinks = AppLinks().uriLinkStream;
       progressService = SupabaseProgressService(Supabase.instance.client);
-      avatarService = SupabaseAvatarService(Supabase.instance.client);
+      avatarService = SupabaseAvatarService(client);
+      questionService = QuestionService(client);
     } catch (_) {
       authService = const UnavailableAuthService(
         'No se pudo inicializar Supabase. Revisa la configuración y reinicia la aplicación. '
@@ -63,6 +66,7 @@ Future<void> main() async {
     RetroQuizApp(
       authService: authService,
       progressService: progressService,
+      questionService: questionService,
       avatarService: avatarService,
       passwordRecoveryLinks: passwordRecoveryLinks,
     ),
@@ -74,12 +78,14 @@ class RetroQuizApp extends StatefulWidget {
     super.key,
     this.authService = const UnavailableAuthService(),
     this.progressService = const UnavailableProgressService(),
+    this.questionService,
     this.avatarService,
     this.passwordRecoveryLinks,
   });
 
   final AuthService authService;
   final ProgressService progressService;
+  final QuestionService? questionService;
   final AvatarService? avatarService;
   final Stream<Uri>? passwordRecoveryLinks;
 
@@ -149,6 +155,7 @@ class _RetroQuizAppState extends State<RetroQuizApp> {
                 builder: (_) => LoginScreen(
                   authService: auth,
                   progressService: widget.progressService,
+                  questionService: widget.questionService,
                   avatarService: widget.avatarService,
                 ),
               ),
@@ -188,6 +195,7 @@ class _RetroQuizAppState extends State<RetroQuizApp> {
       home: WelcomeScreen(
         authService: widget.authService,
         progressService: widget.progressService,
+        questionService: widget.questionService,
         avatarService: widget.avatarService,
       ),
     );

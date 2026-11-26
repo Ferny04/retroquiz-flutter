@@ -1,4 +1,4 @@
-const volcanicWorldId = 'volcanic';
+import 'world.dart';
 
 class WorldProgress {
   const WorldProgress({
@@ -21,4 +21,34 @@ class WorldProgress {
       completed: json['completed'] as bool,
     );
   }
+}
+
+class PlayerProgress {
+  PlayerProgress(Iterable<WorldProgress> records)
+    : byWorld = Map.unmodifiable({
+        for (final record in records) record.worldId: record,
+      });
+
+  final Map<String, WorldProgress> byWorld;
+
+  int get totalScore =>
+      byWorld.values.fold(0, (sum, record) => sum + record.bestScore);
+
+  int pointsUntil(World world) => totalScore >= world.requiredPoints
+      ? 0
+      : world.requiredPoints - totalScore;
+
+  bool previousWorldCompleted(World world) =>
+      world.order == 1 ||
+      byWorld[worlds[world.order - 2].id]?.completed == true;
+
+  bool isUnlocked(World world) =>
+      previousWorldCompleted(world) && pointsUntil(world) == 0;
+}
+
+class ProgressUpdate {
+  const ProgressUpdate({required this.progress, this.previousBestScore});
+
+  final WorldProgress progress;
+  final int? previousBestScore;
 }
