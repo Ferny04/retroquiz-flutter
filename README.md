@@ -1,7 +1,7 @@
 # RetroQuiz: Aventura Multiverso
 
-El séptimo avance incorpora el banco oficial y habilita Planeta Volcánico y
-Reino Arcoíris. El mapa recupera el récord de cada mundo y la puntuación acumulada.
+El octavo avance habilita Planeta Glacial y Selva Cósmica. Los primeros cuatro
+mundos comparten el banco oficial y guardan un récord independiente por jugador.
 
 ## Alcance actual
 
@@ -16,24 +16,26 @@ Reino Arcoíris. El mapa recupera el récord de cada mundo y la puntuación acum
   progreso. Si el SDK conserva una sesión anterior, este botón solo abre la demo
   y no modifica esa sesión. La demo tampoco consulta ni permite cambiar avatares.
 - Avatar privado para cuentas autenticadas. Acepta JPG y PNG de hasta 2 MB.
-- Planeta Volcánico y Reino Arcoíris comparten el cuestionario, la pantalla de
-  resultados y el banco de 180 preguntas de seis categorías.
+- Planeta Volcánico, Reino Arcoíris, Planeta Glacial y Selva Cósmica comparten
+  el cuestionario, la pantalla de resultados y el banco de 180 preguntas de
+  seis categorías.
 - El total acumulado suma el mejor récord de cada mundo. Una expedición
   terminada cuenta como completada, incluso con 0 aciertos.
 - Reino Arcoíris requiere completar Planeta Volcánico y acumular 700 puntos.
   El mapa distingue los mundos bloqueados de los cuestionarios pendientes.
 - Recuperación de contraseña en Android con enlace y PKCE.
 
-Consulta las [reglas y pruebas del séptimo avance](#séptimo-avance-de-banco-oficial-y-progresión).
+Consulta las [reglas de progresión](#mundos-y-progresión) y la
+[validación del octavo avance](#octavo-avance-de-planeta-glacial-y-selva-cósmica).
 
-## Séptimo avance de banco oficial y progresión
+## Mundos y progresión
 
 | Orden | Mundo | ID | Preguntas | Puntos para entrar | Puntuación máxima | Cuestionario |
 | ---: | --- | --- | ---: | ---: | ---: | --- |
 | 1 | Planeta Volcánico | `volcanic` | 10 | 0 | 1000 | Jugable |
 | 2 | Reino Arcoíris | `rainbow` | 10 | 700 | 1000 | Jugable |
-| 3 | Planeta Glacial | `glacial` | 10 | 1500 | 1000 | Próximamente |
-| 4 | Selva Cósmica | `cosmic` | 10 | 2300 | 1000 | Próximamente |
+| 3 | Planeta Glacial | `glacial` | 10 | 1500 | 1000 | Jugable |
+| 4 | Selva Cósmica | `cosmic` | 10 | 2300 | 1000 | Jugable |
 | 5 | Ciudad Neón | `neon` | 10 | 3200 | 1000 | Próximamente |
 | 6 | Núcleo del Universo | `core` | 20 | 4200 | 2000 | Próximamente |
 
@@ -41,15 +43,19 @@ La aventura completa contempla 70 preguntas y un máximo de 7000 puntos. Cada
 acierto da 100 puntos. A partir del segundo mundo se debe completar el anterior y
 alcanzar el umbral acumulado. El mapa consulta los récords en una sola petición,
 suma el mejor resultado de cada mundo y recarga el total al regresar de la
-partida. Los puntos se conservan al desbloquear mundos. Planeta Glacial muestra
-**Desbloqueado · Próximamente** al completar Reino Arcoíris y llegar a 1500.
+partida. Los puntos se conservan al desbloquear mundos. Glacial requiere
+completar Arcoíris y llegar a 1500 puntos. Selva requiere completar Glacial y
+llegar a 2300. Ciudad Neón muestra **Desbloqueado · Próximamente** al completar
+Selva y llegar a 3200. Al tocarlo se muestra un aviso y se conserva el mapa.
 
 `World` reúne el ID, el orden, la ambientación, la cantidad de preguntas, el
 umbral y la disponibilidad. `QuizScreen` usa ese modelo para configurar la
 partida y `QuizResultScreen` usa el mismo mundo para identificar el resultado.
 El servidor devuelve el récord anterior y el guardado. En la demostración,
-solo se abre Planeta Volcánico y se usa el banco local. El repaso, los cuatro
-cuestionarios restantes y el reconocimiento final quedan para próximos avances.
+solo se abre Planeta Volcánico y se usa el banco local. El avance 9 queda
+reservado para los cuestionarios de Ciudad Neón y Núcleo del Universo y el
+reconocimiento Polímata. El avance 10 incluye modo repaso, pruebas integrales,
+correcciones y documentación final.
 
 ### Banco oficial
 
@@ -192,6 +198,9 @@ récord anterior el valor que acababa de guardar el servidor.
 
 ### Comprobar el séptimo avance en Android
 
+Este procedimiento histórico corresponde a la versión anterior a 008. Para
+la versión actual, sigue la [prueba del octavo avance](#comprobar-el-octavo-avance-en-android).
+
 1. Abre **Device Manager** en Android Studio y arranca el Pixel 10. En la
    configuración Flutter de `lib/main.dart`, agrega
    `--dart-define=SUPABASE_PUBLISHABLE_KEY=TU_CLAVE_PUBLICABLE` a **Additional run
@@ -230,6 +239,92 @@ HTTP simulado. Las migraciones se probaron en PostgreSQL aislado con roles y
 datos ficticios. La validación de PostgREST, Auth, PKCE y Storage en el Supabase
 del proyecto forma parte de la prueba manual de Android.
 
+## Octavo avance de Planeta Glacial y Selva Cósmica
+
+### Aplicar la migración 008
+
+1. Abre el proyecto existente en el Dashboard de Supabase y ve a
+   **SQL Editor > New query**. Usa el rol `postgres`. En **Authentication >
+   Users**, copia los UUID de las cuentas de prueba y anota el avatar de cada
+   una en **Storage > player-avatars**.
+2. Sustituye el UUID de ejemplo en la primera consulta de abajo y ejecútala
+   para cada cuenta. Ejecuta también los conteos de avatares y del banco.
+   Guarda estos resultados para compararlos inmediatamente después de migrar.
+3. En una consulta nueva pega completo el archivo
+   [008_enable_glacial_and_cosmic.sql](supabase/migrations/008_enable_glacial_and_cosmic.sql),
+   de `begin;` a `commit;`, y pulsa **Run**. En el proyecto del avance 7
+   ya están aplicadas 004, 005, 006 y 007. En un proyecto nuevo el orden es
+   **004 → 005 → 006 → 007 → 008**.
+4. Vuelve a ejecutar las consultas de lectura. Compara récords, estados,
+   total y cantidad de avatares con el paso 2. El banco conserva seis grupos
+   de 30 preguntas, 180 IDs distintos y 180 preguntas en total. En la consulta
+   de permisos se esperan `true, false, false, false, true, false` en ese orden.
+
+008 reemplaza `complete_world(text, integer)` con la misma firma, retorno y
+permisos. Solo marca Glacial y Selva como disponibles en las reglas de la RPC.
+Conserva `auth.uid()`, el bloqueo por cuenta, la validación del mundo anterior y
+del umbral y el guardado atómico con `greatest`. La tabla conserva sus
+restricciones de puntuación y la RPC volcánica sigue usando la función general.
+
+```sql
+-- Repite por cuenta antes y después de 008, y al verificar cada resultado.
+select world_id, best_score, completed,
+       sum(best_score) over () as puntos_acumulados
+from public.world_progress
+where user_id = '00000000-0000-0000-0000-000000000000'::uuid
+order by world_id;
+
+select count(*) as avatares
+from storage.objects
+where bucket_id = 'player-avatars';
+
+select category, count(*) as preguntas, min(id) as primero, max(id) as ultimo
+from public.question_bank
+group by category
+order by min(id);
+
+select count(*) as total, count(distinct id) as ids_distintos
+from public.question_bank;
+
+select
+  has_table_privilege('authenticated', 'public.world_progress', 'SELECT') as leer,
+  has_table_privilege('authenticated', 'public.world_progress', 'INSERT') as insertar,
+  has_table_privilege('authenticated', 'public.world_progress', 'UPDATE') as editar,
+  has_table_privilege('authenticated', 'public.world_progress', 'DELETE') as eliminar,
+  has_function_privilege('authenticated', 'public.complete_world(text, integer)', 'EXECUTE') as guardar,
+  has_function_privilege('anon', 'public.complete_world(text, integer)', 'EXECUTE') as guardar_anon;
+```
+
+### Comprobar el octavo avance en Android
+
+1. Arranca el Pixel 10 en **Android Studio > Device Manager** y sigue
+   [Ejecutar desde PowerShell](#ejecutar-desde-powershell). Si hay varios
+   dispositivos, agrega `-d` seguido del identificador que muestra `flutter devices`.
+2. Inicia sesión con la cuenta que conserva 700 en Volcánico y 800 en Arcoíris.
+   Confirma el total de 1500, los dos mundos completados y el mismo avatar.
+   Abre Planeta Glacial. Comprueba el icono de copo de nieve, la ambientación
+   azul y diez preguntas. Selva Cósmica y Ciudad Neón empiezan bloqueadas.
+3. Termina Glacial con 7 aciertos. Comprueba 700 puntos y **Progreso guardado.**
+   Al volver al mapa confirma el récord de 700, el total de 2200 y el aviso
+   de que faltan 100 puntos para Selva. En SQL comprueba la fila `glacial`.
+   Repite con 8 aciertos. Debe mostrar 700 como récord anterior, guardar 800 y
+   desbloquear Selva con un total de 2300.
+4. Repite Glacial con 5 aciertos. Comprueba 500 como resultado del intento,
+   800 como récord guardado y 2300 como total. Selva debe seguir disponible.
+5. Abre Selva Cósmica. Comprueba el icono de bosque, la ambientación verde y
+   diez preguntas. Termina con 9 aciertos y comprueba en el mapa y SQL el
+   récord `cosmic` de 900 y el total de 3200. Si ya habías superado alguno
+   de los récords del ejemplo, usa la suma de los mejores resultados reales.
+6. Toca Ciudad Neón cuando aparezca **Desbloqueado · Próximamente**. Verifica
+   que el aviso te deje en el mapa y que Núcleo del Universo siga bloqueado.
+7. Cierra y abre la app. Entra al mapa y comprueba el avatar, los récords y
+   el desbloqueo de Neón. Cierra sesión y entra con la cuenta que conserva
+   900 en Volcánico. Verifica que vea sus propios récords, desbloqueos y avatar.
+8. Desde bienvenida abre **Vista previa de mundos**, termina Volcánico y
+   confirma **Demostración: el progreso no se guarda.** y que solo Volcánico
+   permite jugar. Repite la consulta de récords para confirmar que la demo
+   no añadió registros ni cambió puntos.
+
 ## Configurar Supabase
 
 1. Usa el proyecto `https://gnpsqairefmqaudvkovv.supabase.co`.
@@ -249,7 +344,9 @@ del proyecto forma parte de la prueba manual de Android.
    completa una vez en **SQL Editor > New query**.
 7. En **Storage**, comprueba que `player-avatars` sea privado, que tenga un límite
    de 2 MB por archivo y que permita `image/jpeg` y `image/png`.
-8. Aplica [006 y 007 en ese orden](#aplicar-las-migraciones-del-séptimo-avance).
+8. Aplica las migraciones pendientes en orden. Si aún faltan 006 y 007,
+   sigue [los pasos del séptimo avance](#aplicar-las-migraciones-del-séptimo-avance).
+   A continuación aplica [008](#aplicar-la-migración-008).
 
 No pongas claves reales en código, README, pruebas o archivos versionados. Nunca
 uses una clave secreta `sb_secret_`, una clave `service_role` ni la contraseña de
@@ -378,7 +475,8 @@ Referencias oficiales: [inicialización de Flutter](https://supabase.com/docs/re
 ## Cuarto avance: cómo funciona el progreso
 
 Esta sección describe el comportamiento histórico de la migración 004.
-Para la versión actual, usa las reglas y pruebas del séptimo avance.
+Para la versión actual, usa las [reglas de progresión](#mundos-y-progresión)
+y las [pruebas del octavo avance](#comprobar-el-octavo-avance-en-android).
 
 La tabla nueva `world_progress` contiene `user_id`, `world_id` (`volcanic`),
 `best_score` (0–1000, múltiplos de 100) y `completed`. La clave primaria combina

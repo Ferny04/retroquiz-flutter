@@ -57,6 +57,9 @@ const worlds = [
     icon: Icons.ac_unit,
     questionCount: 10,
     requiredPoints: 1500,
+    isPlayable: true,
+    accent: Colors.lightBlueAccent,
+    surface: Color(0xFF203747),
   ),
   World(
     id: 'cosmic',
@@ -65,6 +68,9 @@ const worlds = [
     icon: Icons.forest,
     questionCount: 10,
     requiredPoints: 2300,
+    isPlayable: true,
+    accent: Colors.lightGreenAccent,
+    surface: Color(0xFF253B34),
   ),
   World(
     id: 'neon',

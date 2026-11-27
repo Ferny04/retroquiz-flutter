@@ -26,6 +26,8 @@ void main() {
     expect(worlds.where((world) => world.isPlayable).map((w) => w.id), [
       'volcanic',
       'rainbow',
+      'glacial',
+      'cosmic',
     ]);
     expect(worlds.fold(0, (sum, world) => sum + world.questionCount), 70);
     expect(
@@ -58,7 +60,38 @@ void main() {
         record(rainbow, 700),
       ]);
       expect(completed.isUnlocked(glacial), isTrue);
-      expect(glacial.isPlayable, isFalse);
+      expect(glacial.isPlayable, isTrue);
     },
   );
+
+  for (final (world, scores) in [
+    (worlds[2], [700, 800]),
+    (worlds[3], [700, 800, 800]),
+    (worlds[4], [700, 800, 800, 900]),
+  ]) {
+    test('${world.name} exige el umbral y el mundo anterior completado', () {
+      final previous = worlds[world.order - 2];
+      final earlier = [
+        for (var i = 0; i < scores.length - 1; i++)
+          record(worlds[i], scores[i]),
+      ];
+      final underThreshold = PlayerProgress([
+        ...earlier,
+        record(previous, scores.last - 100),
+      ]);
+      expect(underThreshold.pointsUntil(world), 100);
+      expect(underThreshold.isUnlocked(world), isFalse);
+
+      final unfinished = PlayerProgress([
+        ...earlier,
+        record(previous, scores.last, completed: false),
+      ]);
+      expect(unfinished.pointsUntil(world), 0);
+      expect(unfinished.isUnlocked(world), isFalse);
+
+      final ready = PlayerProgress([...earlier, record(previous, scores.last)]);
+      expect(ready.totalScore, world.requiredPoints);
+      expect(ready.isUnlocked(world), isTrue);
+    });
+  }
 }

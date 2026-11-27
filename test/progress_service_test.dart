@@ -51,7 +51,7 @@ void main() {
           expect(body.keys.toSet(), {'p_world_id', 'p_score'});
           final worldId = body['p_world_id'] as String;
           final score = body['p_score'] as int;
-          // Simula ON CONFLICT/GREATEST; el SQL real se verifica en Supabase.
+          // Simula ON CONFLICT/GREATEST para verificar el contrato HTTP.
           final previous = stored[worldId]?['best_score'] as int?;
           final best = previous ?? 0;
           final row = stored[worldId] = {
@@ -174,11 +174,36 @@ void main() {
     expect(writes, 1);
   });
 
+  test('Envía los IDs de Glacial y Selva y recupera sus récords', () async {
+    for (final (world, id, score) in [
+      (worlds[2], 'glacial', 800),
+      (worlds[3], 'cosmic', 900),
+    ]) {
+      final update = await service.saveProgress(
+        world: world,
+        userId: userId,
+        score: score,
+      );
+      expect(update.progress.worldId, id);
+      expect(update.progress.bestScore, score);
+      expect(update.previousBestScore, isNull);
+    }
+    final reopened = SupabaseProgressService(client);
+    final progress = await reopened.loadProgress();
+    expect(progress.byWorld.map((id, row) => MapEntry(id, row.bestScore)), {
+      'glacial': 800,
+      'cosmic': 900,
+    });
+    expect(progress.totalScore, 1700);
+  });
+
   test('Rechaza un mundo sin cuestionario antes de llamar a la RPC', () async {
-    await expectLater(
-      service.saveProgress(world: worlds.last, userId: userId, score: 2000),
-      throwsArgumentError,
-    );
+    for (final world in worlds.skip(4)) {
+      await expectLater(
+        service.saveProgress(world: world, userId: userId, score: 1000),
+        throwsArgumentError,
+      );
+    }
     expect(writes, 0);
   });
 
