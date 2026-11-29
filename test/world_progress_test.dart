@@ -28,12 +28,13 @@ void main() {
       'rainbow',
       'glacial',
       'cosmic',
+      'neon',
+      'core',
     ]);
     expect(worlds.fold(0, (sum, world) => sum + world.questionCount), 70);
-    expect(
-      PlayerProgress(worlds.map((w) => record(w, w.maxScore))).totalScore,
-      7000,
-    );
+    final perfect = PlayerProgress(worlds.map((w) => record(w, w.maxScore)));
+    expect(perfect.totalScore, 7000);
+    expect(perfect.isAdventureCompleted, isTrue);
   });
 
   test(
@@ -68,6 +69,7 @@ void main() {
     (worlds[2], [700, 800]),
     (worlds[3], [700, 800, 800]),
     (worlds[4], [700, 800, 800, 900]),
+    (worlds[5], [700, 800, 800, 900, 1000]),
   ]) {
     test('${world.name} exige el umbral y el mundo anterior completado', () {
       final previous = worlds[world.order - 2];
@@ -94,4 +96,21 @@ void main() {
       expect(ready.isUnlocked(world), isTrue);
     });
   }
+
+  test('Polímata depende de la finalización del Núcleo, incluso con cero', () {
+    final core = worlds.last;
+    final earlier = [
+      for (final (index, score) in [700, 800, 800, 900, 1000].indexed)
+        record(worlds[index], score),
+    ];
+    expect(PlayerProgress(earlier).isAdventureCompleted, isFalse);
+    expect(
+      PlayerProgress([...earlier, record(core, 1000, completed: false)])
+          .isAdventureCompleted,
+      isFalse,
+    );
+    final completed = PlayerProgress([...earlier, record(core, 0)]);
+    expect(completed.totalScore, 4200);
+    expect(completed.isAdventureCompleted, isTrue);
+  });
 }

@@ -64,6 +64,8 @@ abstract class AuthService {
   const AuthService();
 
   String? get configurationMessage => null;
+  Future<bool> resumeSession() async => false;
+  Future<void> signOut();
   Future<bool> signIn({required String email, required String password});
   Future<bool> signUp({required String email, required String password});
 
@@ -84,6 +86,9 @@ class UnavailableAuthService extends AuthService {
 
   @override
   String get configurationMessage => message;
+
+  @override
+  Future<void> signOut() async => throw StateError(message);
 
   @override
   Future<bool> signIn({
@@ -108,6 +113,32 @@ class SupabaseAuthService extends AuthService {
   Future<void>? _pendingRecoveryRequest;
   bool _openingRecoveryLink = false;
   bool _updatingPassword = false;
+
+  @override
+  Future<bool> resumeSession() async {
+    final auth = client.auth;
+    final session = auth.currentSession;
+    if (session == null) return false;
+    if (!session.isExpired) return true;
+
+    try {
+      await auth.refreshSession().timeout(const Duration(seconds: 15));
+    } catch (_) {
+      // Una renovación automática también puede haber actualizado la sesión.
+    }
+    return auth.currentSession?.isExpired == false;
+  }
+
+  @override
+  Future<void> signOut() async {
+    final auth = client.auth;
+    try {
+      await auth.signOut(scope: SignOutScope.local);
+    } on AuthException {
+      // GoTrue ya eliminó la sesión local si solo falló la revocación remota.
+      if (auth.currentSession != null) rethrow;
+    }
+  }
 
   @override
   bool get passwordRecoveryAvailable => _recoveryAuth != null;

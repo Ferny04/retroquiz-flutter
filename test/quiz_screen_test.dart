@@ -135,7 +135,7 @@ void main() {
           );
           expect(find.text('+100 puntos'), findsNothing);
         }
-        final next = find.text(i == 9 ? 'Ver resultado' : 'Siguiente pregunta');
+        final next = find.text(i == 9 ? 'Ver resultado' : 'Avanzar');
         await tester.ensureVisible(next);
         await tester.tap(next);
         await tester.pumpAndSettle();
@@ -156,7 +156,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Pregunta 1 de 10'), findsOneWidget);
       expect(find.text('Puntos: 0'), findsOneWidget);
-      expect(find.text('Siguiente pregunta'), findsNothing);
+      expect(find.text('Avanzar'), findsNothing);
       expect(
         tester
             .widget<OutlinedButton>(find.byKey(const ValueKey('answer_0')))
@@ -189,7 +189,7 @@ void main() {
       await tester.ensureVisible(button);
       await tester.tap(button);
       await tester.pumpAndSettle();
-      final next = find.text(i == 20 ? 'Ver resultado' : 'Siguiente pregunta');
+      final next = find.text(i == 20 ? 'Ver resultado' : 'Avanzar');
       await tester.ensureVisible(next);
       await tester.tap(next);
       await tester.pumpAndSettle();
@@ -198,6 +198,8 @@ void main() {
     expect(find.text('Correctas: 20'), findsOneWidget);
     expect(find.text('Total de preguntas: 20'), findsOneWidget);
     expect(find.text('Puntuación total: 2000'), findsOneWidget);
+    expect(find.text('Ver victoria'), findsNothing);
+    expect(find.text('Polímata'), findsNothing);
   });
 
   testWidgets('En demo los mundos del dos al seis no abren partidas', (

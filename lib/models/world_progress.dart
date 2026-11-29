@@ -31,6 +31,8 @@ class PlayerProgress {
 
   final Map<String, WorldProgress> byWorld;
 
+  bool get isAdventureCompleted => byWorld[worlds.last.id]?.completed == true;
+
   int get totalScore =>
       byWorld.values.fold(0, (sum, record) => sum + record.bestScore);
 

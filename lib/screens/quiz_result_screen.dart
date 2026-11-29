@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/world.dart';
 import '../models/world_progress.dart';
 import '../services/progress_service.dart';
+import 'victory_screen.dart';
 
 class QuizResultScreen extends StatefulWidget {
   const QuizResultScreen({
@@ -30,8 +31,14 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
   bool _saving = false;
   ProgressUpdate? _saved;
   String? _error;
+  bool _openingVictory = false;
+  bool _victoryLoadFailed = false;
 
   int get _score => widget.correctAnswers * pointsPerCorrectAnswer;
+  bool get _canOpenVictory =>
+      !widget.isDemo &&
+      widget.world.id == worlds.last.id &&
+      _saved?.progress.completed == true;
 
   @override
   void initState() {
@@ -69,12 +76,43 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
     }
   }
 
+  Future<void> _openVictory() async {
+    if (!_canOpenVictory || _saving || _openingVictory) return;
+    setState(() {
+      _openingVictory = true;
+      _victoryLoadFailed = false;
+    });
+    try {
+      final service = widget.progressService;
+      final progress = await service.loadProgress();
+      if (!mounted) return;
+      if (service.currentUserId != widget.userId ||
+          !progress.isAdventureCompleted) {
+        throw StateError(
+          'No se pudo confirmar la finalización de la aventura.',
+        );
+      }
+      final returnToMap = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (context) =>
+              VictoryScreen(coreScore: _score, totalScore: progress.totalScore),
+        ),
+      );
+      if (mounted && returnToMap == true) Navigator.pop(context);
+    } catch (_) {
+      if (mounted) setState(() => _victoryLoadFailed = true);
+    } finally {
+      if (mounted) setState(() => _openingVictory = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final world = widget.world;
     final saved = _saved;
     return PopScope(
-      canPop: !_saving,
+      canPop: !_saving && !_openingVictory,
       child: Scaffold(
         appBar: AppBar(title: const Text('Resultado')),
         body: SafeArea(
@@ -152,8 +190,31 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
                         'Si sales ahora, este resultado no se conservará para reintentar.',
                       ),
                     ],
+                    if (_canOpenVictory) ...[
+                      if (_openingVictory)
+                        const Text('Consultando puntuación acumulada…'),
+                      if (_victoryLoadFailed)
+                        const Text(
+                          'El resultado está guardado. No se pudo cargar la '
+                          'puntuación acumulada. Reintenta para ver la victoria.',
+                          style: TextStyle(color: Colors.amberAccent),
+                        ),
+                      FilledButton.icon(
+                        onPressed: _saving || _openingVictory
+                            ? null
+                            : _openVictory,
+                        icon: const Icon(Icons.emoji_events_outlined),
+                        label: Text(
+                          _victoryLoadFailed
+                              ? 'Reintentar carga de victoria'
+                              : 'Ver victoria',
+                        ),
+                      ),
+                    ],
                     FilledButton.icon(
-                      onPressed: _saving ? null : () => Navigator.pop(context),
+                      onPressed: _saving || _openingVictory
+                          ? null
+                          : () => Navigator.pop(context),
                       icon: const Icon(Icons.public),
                       label: const Text('Volver al mapa'),
                     ),

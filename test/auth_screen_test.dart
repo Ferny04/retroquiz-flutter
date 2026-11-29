@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:retroquiz/main.dart';
 import 'package:retroquiz/screens/email_confirmation_screen.dart';
+import 'package:retroquiz/screens/login_screen.dart';
 import 'package:retroquiz/screens/register_screen.dart';
 import 'package:retroquiz/screens/world_map_screen.dart';
 import 'package:retroquiz/services/auth_service.dart';
@@ -15,8 +16,25 @@ class FakeAuthService extends AuthService {
   String? lastEmail;
   String? lastPassword;
   bool hasSession = true;
+  bool storedSession = false;
+  int resumeCalls = 0;
+  int logoutCalls = 0;
+  Completer<bool>? pendingResume;
   Object? error;
   Completer<bool>? pending;
+
+  @override
+  Future<bool> resumeSession() async {
+    resumeCalls++;
+    final pending = pendingResume;
+    return pending == null ? storedSession : await pending.future;
+  }
+
+  @override
+  Future<void> signOut() async {
+    logoutCalls++;
+    storedSession = false;
+  }
 
   Future<bool> _respond(String email, String password) async {
     lastEmail = email;
@@ -81,6 +99,56 @@ Future<void> disposeApp(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('Bienvenida reutiliza la sesión y permite cerrarla', (
+    tester,
+  ) async {
+    final auth = FakeAuthService()
+      ..storedSession = true
+      ..pendingResume = Completer<bool>();
+    await tester.pumpWidget(RetroQuizApp(authService: auth));
+    final start = tester.widget<FilledButton>(find.byType(FilledButton));
+    start.onPressed!();
+    start.onPressed!();
+    await tester.pump();
+    expect(auth.resumeCalls, 1);
+    expect(find.text('Comprobando sesión…'), findsOneWidget);
+    expect(find.byType(WorldMapScreen), findsNothing);
+
+    auth.pendingResume!.complete(true);
+    auth.pendingResume = null;
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<WorldMapScreen>(find.byType(WorldMapScreen)).isDemo,
+      isFalse,
+    );
+    expect(find.byType(LoginScreen), findsNothing);
+    expect(auth.loginCalls, 0);
+
+    await tester.tap(find.byTooltip('Cerrar sesión'));
+    await tester.pumpAndSettle();
+    expect(auth.logoutCalls, 1);
+    expect(find.text('Comenzar aventura'), findsOneWidget);
+    await tapText(tester, 'Comenzar aventura');
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.byType(WorldMapScreen), findsNothing);
+    await disposeApp(tester);
+  });
+
+  testWidgets('Bienvenida permite entrar a la demo con una sesión guardada', (
+    tester,
+  ) async {
+    final auth = FakeAuthService()..storedSession = true;
+    await tester.pumpWidget(RetroQuizApp(authService: auth));
+    await tapText(tester, 'Vista previa de mundos');
+    expect(
+      tester.widget<WorldMapScreen>(find.byType(WorldMapScreen)).isDemo,
+      isTrue,
+    );
+    expect(find.byTooltip('Cerrar sesión'), findsNothing);
+    expect(auth.resumeCalls, 0);
+    expect(auth.storedSession, isTrue);
+  });
+
   testWidgets('Login valida campos antes de solicitar una sesión', (
     tester,
   ) async {

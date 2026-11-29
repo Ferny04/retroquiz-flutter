@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 
-import 'login_screen.dart';
 import '../services/auth_service.dart';
 import '../services/avatar_service.dart';
 import '../services/progress_service.dart';
 import '../services/question_service.dart';
+import 'login_screen.dart';
+import 'world_map_screen.dart';
 
-class WelcomeScreen extends StatelessWidget {
+class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({
     super.key,
     this.authService = const UnavailableAuthService(),
@@ -19,6 +20,42 @@ class WelcomeScreen extends StatelessWidget {
   final ProgressService progressService;
   final QuestionService? questionService;
   final AvatarService? avatarService;
+
+  @override
+  State<WelcomeScreen> createState() => _WelcomeScreenState();
+}
+
+class _WelcomeScreenState extends State<WelcomeScreen> {
+  bool _checkingSession = false;
+
+  Future<void> _startAdventure() async {
+    if (_checkingSession) return;
+    setState(() => _checkingSession = true);
+    final authenticated = await widget.authService.resumeSession();
+    if (!mounted) return;
+    setState(() => _checkingSession = false);
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => authenticated
+            ? WorldMapScreen(
+                isDemo: false,
+                authService: widget.authService,
+                progressService: widget.progressService,
+                questionService: widget.questionService,
+                avatarService: widget.avatarService,
+              )
+            : LoginScreen(
+                authService: widget.authService,
+                progressService: widget.progressService,
+                questionService: widget.questionService,
+                avatarService: widget.avatarService,
+              ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -70,9 +107,9 @@ class WelcomeScreen extends StatelessWidget {
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 40),
-                  if (authService.configurationMessage != null) ...[
+                  if (widget.authService.configurationMessage != null) ...[
                     Text(
-                      authService.configurationMessage!,
+                      widget.authService.configurationMessage!,
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: Colors.amberAccent),
                     ),
@@ -80,21 +117,23 @@ class WelcomeScreen extends StatelessWidget {
                   ],
                   FilledButton.icon(
                     icon: const Icon(Icons.arrow_forward),
-                    label: const Text('Comenzar aventura'),
-                    onPressed: () {
-                      // Apila el login para poder regresar a la bienvenida.
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute<void>(
-                          builder: (context) => LoginScreen(
-                            authService: authService,
-                            progressService: progressService,
-                            questionService: questionService,
-                            avatarService: avatarService,
+                    label: Text(
+                      _checkingSession
+                          ? 'Comprobando sesión…'
+                          : 'Comenzar aventura',
+                    ),
+                    onPressed: _checkingSession ? null : _startAdventure,
+                  ),
+                  TextButton(
+                    onPressed: _checkingSession
+                        ? null
+                        : () => Navigator.push<void>(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => const WorldMapScreen(),
+                            ),
                           ),
-                        ),
-                      );
-                    },
+                    child: const Text('Vista previa de mundos'),
                   ),
                 ],
               ),

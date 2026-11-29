@@ -1,7 +1,8 @@
 # RetroQuiz: Aventura Multiverso
 
-El octavo avance habilita Planeta Glacial y Selva Cósmica. Los primeros cuatro
-mundos comparten el banco oficial y guardan un récord independiente por jugador.
+El noveno avance habilita Ciudad Neón y Núcleo del Universo. Los seis mundos
+comparten el banco oficial y guardan un récord independiente por jugador.
+Completar y guardar Núcleo concede el reconocimiento Polímata.
 
 ## Alcance actual
 
@@ -9,24 +10,25 @@ mundos comparten el banco oficial y guardan un récord independiente por jugador
   al enfocar la contraseña), opción de mostrar/ocultar contraseña y formulario
   disponible incluso si falla la animación.
 - Registro con validación de correo, contraseña segura y confirmación.
-- Login real: el mapa se abre cuando Supabase devuelve una sesión.
+- **Comenzar aventura** reutiliza una sesión vigente de Supabase y abre el
+  mapa. Sin una sesión vigente, abre el login. El mapa permite **Cerrar sesión**.
 - Registro con ojos independientes para ambas contraseñas. Sin sesión, abre una
   pantalla de confirmación que reemplaza el registro y permite volver al login.
 - Vista previa identificada como **demostración**. No crea una sesión ni guarda
   progreso. Si el SDK conserva una sesión anterior, este botón solo abre la demo
   y no modifica esa sesión. La demo tampoco consulta ni permite cambiar avatares.
 - Avatar privado para cuentas autenticadas. Acepta JPG y PNG de hasta 2 MB.
-- Planeta Volcánico, Reino Arcoíris, Planeta Glacial y Selva Cósmica comparten
-  el cuestionario, la pantalla de resultados y el banco de 180 preguntas de
-  seis categorías.
+- Los seis mundos comparten el cuestionario, la pantalla de resultados y el
+  banco de 180 preguntas de seis categorías.
 - El total acumulado suma el mejor récord de cada mundo. Una expedición
   terminada cuenta como completada, incluso con 0 aciertos.
 - Reino Arcoíris requiere completar Planeta Volcánico y acumular 700 puntos.
-  El mapa distingue los mundos bloqueados de los cuestionarios pendientes.
+  El mapa muestra los mundos bloqueados, disponibles y completados.
+- Pantalla de victoria y reconocimiento Polímata por cuenta.
 - Recuperación de contraseña en Android con enlace y PKCE.
 
 Consulta las [reglas de progresión](#mundos-y-progresión) y la
-[validación del octavo avance](#octavo-avance-de-planeta-glacial-y-selva-cósmica).
+[validación del noveno avance](#noveno-avance-de-ciudad-neón-y-núcleo-del-universo).
 
 ## Mundos y progresión
 
@@ -36,8 +38,8 @@ Consulta las [reglas de progresión](#mundos-y-progresión) y la
 | 2 | Reino Arcoíris | `rainbow` | 10 | 700 | 1000 | Jugable |
 | 3 | Planeta Glacial | `glacial` | 10 | 1500 | 1000 | Jugable |
 | 4 | Selva Cósmica | `cosmic` | 10 | 2300 | 1000 | Jugable |
-| 5 | Ciudad Neón | `neon` | 10 | 3200 | 1000 | Próximamente |
-| 6 | Núcleo del Universo | `core` | 20 | 4200 | 2000 | Próximamente |
+| 5 | Ciudad Neón | `neon` | 10 | 3200 | 1000 | Jugable |
+| 6 | Núcleo del Universo | `core` | 20 | 4200 | 2000 | Jugable |
 
 La aventura completa contempla 70 preguntas y un máximo de 7000 puntos. Cada
 acierto da 100 puntos. A partir del segundo mundo se debe completar el anterior y
@@ -45,16 +47,16 @@ alcanzar el umbral acumulado. El mapa consulta los récords en una sola petició
 suma el mejor resultado de cada mundo y recarga el total al regresar de la
 partida. Los puntos se conservan al desbloquear mundos. Glacial requiere
 completar Arcoíris y llegar a 1500 puntos. Selva requiere completar Glacial y
-llegar a 2300. Ciudad Neón muestra **Desbloqueado · Próximamente** al completar
-Selva y llegar a 3200. Al tocarlo se muestra un aviso y se conserva el mapa.
+llegar a 2300. Ciudad Neón requiere completar Selva y llegar a 3200. Núcleo del
+Universo requiere completar Neón y llegar a 4200. Cada intento permite mejorar
+el récord del mundo y solo la diferencia incrementa el total.
 
 `World` reúne el ID, el orden, la ambientación, la cantidad de preguntas, el
 umbral y la disponibilidad. `QuizScreen` usa ese modelo para configurar la
 partida y `QuizResultScreen` usa el mismo mundo para identificar el resultado.
 El servidor devuelve el récord anterior y el guardado. En la demostración,
-solo se abre Planeta Volcánico y se usa el banco local. El avance 9 queda
-reservado para los cuestionarios de Ciudad Neón y Núcleo del Universo y el
-reconocimiento Polímata. El avance 10 incluye modo repaso, pruebas integrales,
+solo se abre Planeta Volcánico y se usa el banco local. El avance 10 queda
+pendiente e incluye modo repaso, pruebas integrales,
 correcciones y documentación final.
 
 ### Banco oficial
@@ -241,6 +243,8 @@ del proyecto forma parte de la prueba manual de Android.
 
 ## Octavo avance de Planeta Glacial y Selva Cósmica
 
+Estas instrucciones corresponden a la versión con la migración 008.
+
 ### Aplicar la migración 008
 
 1. Abre el proyecto existente en el Dashboard de Supabase y ve a
@@ -325,6 +329,116 @@ select
    permite jugar. Repite la consulta de récords para confirmar que la demo
    no añadió registros ni cambió puntos.
 
+## Noveno avance de Ciudad Neón y Núcleo del Universo
+
+Ciudad Neón tiene diez preguntas y Núcleo del Universo tiene veinte. Cada
+partida selecciona preguntas distintas y equilibradas entre las seis categorías,
+mezcla las opciones y conserva las respuestas correctas. Las respuestas se
+califican en Flutter. El servidor valida sesión, progresión, rangos y permisos.
+
+Al guardar una partida completa de Núcleo, el resultado ofrece **Ver victoria**.
+La pantalla muestra los puntos de ese intento y el total de mejores récords
+consultado para la misma cuenta. Incluso una partida de cero aciertos concede
+Polímata si finaliza y se guarda. El mapa consulta `world_progress` al abrirse
+y al volver de una partida. Muestra **Polímata** si la fila `core` de la cuenta
+tiene `completed = true`, incluso después de reiniciar la app y volver a iniciar
+sesión. El botón **Volver al mapa** deja disponibles las partidas ya abiertas.
+
+Si falla el guardado, el resultado conserva los puntos del intento mientras
+permanece abierto y ofrece **Reintentar guardado**. Si el guardado se confirmó
+y falla la consulta del total, **Reintentar carga de victoria** vuelve a consultar
+el progreso. Una respuesta perdida del servidor puede reintentarse sin sumar
+puntos dos veces, porque el guardado conserva el máximo por cuenta y mundo.
+
+### Aplicar la migración 009
+
+1. En el Dashboard de Supabase, abre **SQL Editor > New query** con el rol
+   `postgres`. Copia desde **Authentication > Users** los UUID de tus cuentas
+   de prueba. Ejecuta las consultas de lectura de esta sección y guarda los
+   resultados para compararlos después.
+2. Si la base ya tiene las migraciones 004 a 008, pega y ejecuta completo solo
+   [009_enable_neon_and_core.sql](supabase/migrations/009_enable_neon_and_core.sql).
+   En una base nueva, el orden es **004 → 005 → 006 → 007 → 008 → 009**.
+3. Repite las consultas. Confirma que los récords y los avatares coincidan con
+   el registro previo, que el banco conserve 180 IDs únicos y seis categorías
+   de 30 preguntas, y que aparezcan las dos reglas habilitadas en la RPC.
+
+009 reemplaza `complete_world(text, integer)` con la misma firma y permisos.
+Habilita los dos últimos mundos y conserva el bloqueo transaccional por cuenta,
+el `ON CONFLICT` con `greatest`, RLS y la compatibilidad con la RPC volcánica.
+Las restricciones de puntuación siguen en `world_progress`, según 006.
+
+```sql
+-- Sustituye el UUID para consultar cada cuenta antes y después de migrar.
+select world_id, best_score, completed
+from public.world_progress
+where user_id = '00000000-0000-0000-0000-000000000000'::uuid
+order by array_position(array['volcanic','rainbow','glacial','cosmic','neon','core'], world_id);
+
+select coalesce(sum(best_score), 0) as puntos_acumulados,
+       count(*) filter (where completed) as mundos_completados,
+       coalesce(bool_or(world_id = 'core' and completed), false) as polimata
+from public.world_progress
+where user_id = '00000000-0000-0000-0000-000000000000'::uuid;
+
+select count(*) as avatares from storage.objects where bucket_id = 'player-avatars';
+
+select category, count(*) as preguntas, min(id) as primero, max(id) as ultimo
+from public.question_bank
+group by category
+order by min(id);
+
+select count(*) as preguntas, count(distinct id) as ids_unicos
+from public.question_bank;
+
+-- Debe mostrar ('neon', 'cosmic', 3200, true) y ('core', 'neon', 4200, true).
+select pg_get_functiondef('public.complete_world(text, integer)'::regprocedure);
+```
+
+### Comprobar el noveno avance en Android
+
+1. En Android Studio, inicia el Pixel 10 desde **Device Manager**. Ejecuta
+   RetroQuiz siguiendo [Ejecutar desde PowerShell](#ejecutar-desde-powershell)
+   o la configuración de Android Studio. Inicia sesión con tu cuenta de
+   pruebas y compara el total y los récords del mapa con las consultas SQL.
+2. Completa Selva Cósmica y, si tu total real es inferior a 3200, mejora tus
+   récords hasta alcanzar el umbral. Abre Ciudad Neón. Comprueba el icono de
+   ciudad, la paleta neón y el contador de diez preguntas. Completa la partida,
+   revisa aciertos, errores y récords, espera **Progreso guardado.** y confirma
+   la fila `neon` al regresar al mapa.
+3. Comprueba que Núcleo requiera Neón completado y 4200 puntos. Si faltan
+   puntos, mejora tus récords. Abre Núcleo y verifica **Pregunta 1 de 20**,
+   **Pregunta 10 de 20** y **Pregunta 20 de 20**. En la décima se debe poder
+   **Avanzar** y en la vigésima debe aparecer **Ver resultado**.
+4. Comprueba los resultados de Núcleo. Cada acierto vale 100 puntos y el
+   máximo del intento es 2000. Tras **Progreso guardado.**, pulsa
+   **Ver victoria**. Revisa la felicitación, **Polímata**, el puntaje del
+   intento y el total real. Pulsa **Volver al mapa** para comprobar los seis
+   mundos completados, los récords, el total y el reconocimiento.
+5. Cierra la app sin cerrar sesión, ábrela y pulsa **Comenzar aventura**.
+   Comprueba el reconocimiento y los récords. Repite Núcleo con menos
+   aciertos y verifica que su récord, el total y Polímata se conserven.
+   Pulsa **Cerrar sesión** en el mapa, entra con otra cuenta que solo haya
+   completado Volcánico y comprueba su
+   progreso propio. Desde bienvenida prueba **Vista previa de mundos**.
+   Solo Volcánico abre una partida y la demo no consulta ni guarda progreso.
+6. Para comprobar el reintento en un primer intento de Núcleo, desconecta
+   la red al terminar la partida, espera el error y revisa que se conserven
+   los resultados y aún no aparezca **Ver victoria**. Reconecta y pulsa
+   **Reintentar guardado**. Comprueba la victoria y una sola fila `core`.
+   Para probar la segunda consulta por separado, corta la red tras guardar,
+   pulsa **Ver victoria**, reconecta y usa **Reintentar carga de victoria**.
+7. Desde la raíz del repositorio, ejecuta las verificaciones finales.
+
+```powershell
+flutter analyze
+flutter test
+dart run tool/generate_question_migration.dart --check
+git diff --check
+git status
+git diff --stat
+```
+
 ## Configurar Supabase
 
 1. Usa el proyecto `https://gnpsqairefmqaudvkovv.supabase.co`.
@@ -346,7 +460,8 @@ select
    de 2 MB por archivo y que permita `image/jpeg` y `image/png`.
 8. Aplica las migraciones pendientes en orden. Si aún faltan 006 y 007,
    sigue [los pasos del séptimo avance](#aplicar-las-migraciones-del-séptimo-avance).
-   A continuación aplica [008](#aplicar-la-migración-008).
+   A continuación aplica [008](#aplicar-la-migración-008) y
+   [009](#aplicar-la-migración-009), según corresponda.
 
 No pongas claves reales en código, README, pruebas o archivos versionados. Nunca
 uses una clave secreta `sb_secret_`, una clave `service_role` ni la contraseña de
@@ -436,10 +551,32 @@ Internet y macOS permiso de conexiones salientes.
    ni se llama al servicio de autenticación desde la demo.
 7. Sin conexión, el formulario debe mostrar un mensaje y permitir reintentar.
 
-El SDK administra la persistencia y renovación de la sesión real. Este avance
-mantiene la bienvenida inicial y la entrada explícita por login; no añade
-redirección automática por sesión guardada, cierre de sesión ni recuperación
-de contraseña.
+### Comprobar la reutilización de sesión en Android
+
+Supabase ya restauraba la sesión desde su almacenamiento local. La bienvenida
+siempre abría el login porque **Comenzar aventura** no consultaba `currentSession`.
+Ahora la app conserva la bienvenida al iniciar y consulta la sesión al pulsar
+ese botón. Si el token está vencido, espera hasta 15 segundos a que el SDK lo
+renueve. Si al terminar la comprobación sigue sin una sesión vigente, abre el
+login. **Cerrar sesión** usa el cierre local del SDK para este dispositivo.
+
+1. En el Pixel 10, ejecuta la app con la configuración Flutter habitual. Entra
+   con tu cuenta principal y comprueba el avatar, la puntuación y Polímata.
+2. Detén la ejecución sin pulsar **Cerrar sesión**. Vuelve a ejecutar con la
+   misma instalación y configuración, sin borrar los datos de la app. Debe
+   aparecer la bienvenida. Pulsa **Comenzar aventura** y comprueba que abra
+   directamente el mapa con la misma cuenta.
+3. Pulsa **Cerrar sesión** en la barra del mapa. Debe regresar a la bienvenida.
+   Detén la ejecución, vuelve a iniciar y pulsa **Comenzar aventura**. Debe abrir
+   el login. Entra con la cuenta secundaria y verifica su avatar y progreso.
+4. Con una sesión iniciada, vuelve a la bienvenida con Atrás y pulsa
+   **Vista previa de mundos**. Comprueba el aviso de demostración. Regresa a la
+   bienvenida y pulsa **Comenzar aventura** para confirmar que la sesión sigue activa.
+5. Para probar una renovación fallida, deja la app detenida, con una sesión
+   guardada, hasta superar la duración configurada del token de acceso. Activa
+   el modo avión antes de volver a abrirla. Pulsa **Comenzar aventura** y
+   comprueba que abre el login cuando la sesión no se puede renovar. Restaura
+   la conexión para volver a entrar en la cuenta.
 
 ## Pruebas
 

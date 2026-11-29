@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/world.dart';
 import '../models/world_progress.dart';
+import '../services/auth_service.dart';
 import '../services/avatar_service.dart';
 import '../services/progress_service.dart';
 import '../services/question_service.dart';
@@ -12,12 +13,14 @@ class WorldMapScreen extends StatefulWidget {
   const WorldMapScreen({
     super.key,
     this.isDemo = true,
+    this.authService,
     this.progressService = const UnavailableProgressService(),
     this.questionService,
     this.avatarService,
   });
 
   final bool isDemo;
+  final AuthService? authService;
   final ProgressService progressService;
   final QuestionService? questionService;
   final AvatarService? avatarService;
@@ -29,6 +32,7 @@ class WorldMapScreen extends StatefulWidget {
 class _WorldMapScreenState extends State<WorldMapScreen> {
   PlayerProgress? _progress;
   bool _loading = false;
+  bool _signingOut = false;
   String? _error;
 
   bool _isUnlocked(World world) =>
@@ -64,7 +68,7 @@ class _WorldMapScreenState extends State<WorldMapScreen> {
   }
 
   Future<void> _openWorld(World world) async {
-    if (_loading || !_isUnlocked(world)) return;
+    if (_loading || _signingOut || !_isUnlocked(world)) return;
     if (!world.isPlayable) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('${world.name} desbloqueado · Próximamente')),
@@ -83,6 +87,24 @@ class _WorldMapScreenState extends State<WorldMapScreen> {
       ),
     );
     if (mounted) await _loadProgress();
+  }
+
+  Future<void> _signOut(AuthService auth) async {
+    if (_signingOut) return;
+    setState(() => _signingOut = true);
+    try {
+      await auth.signOut();
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No se pudo cerrar sesión. Reintenta.')),
+      );
+    } finally {
+      if (mounted) setState(() => _signingOut = false);
+    }
   }
 
   String _worldStatus(World world, bool unlocked, WorldProgress? progress) {
@@ -105,6 +127,12 @@ class _WorldMapScreenState extends State<WorldMapScreen> {
         actions: [
           if (widget.avatarService case final service? when !widget.isDemo)
             PlayerAvatarButton(service: service),
+          if (widget.authService case final auth? when !widget.isDemo)
+            IconButton(
+              tooltip: 'Cerrar sesión',
+              onPressed: _signingOut ? null : () => _signOut(auth),
+              icon: const Icon(Icons.logout),
+            ),
         ],
       ),
       body: SafeArea(
@@ -133,6 +161,17 @@ class _WorldMapScreenState extends State<WorldMapScreen> {
                   const SizedBox(height: 8),
                   if (progress != null) ...[
                     Text('Puntuación acumulada: ${progress.totalScore}'),
+                    if (progress.isAdventureCompleted)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Chip(
+                          avatar: Icon(
+                            Icons.emoji_events_outlined,
+                            color: worlds.last.accent,
+                          ),
+                          label: const Text('Polímata'),
+                        ),
+                      ),
                     if (nextWorld != null) ...[
                       Text(
                         '${nextWorld.name}: faltan ${progress.pointsUntil(nextWorld)} puntos.',
@@ -178,7 +217,9 @@ class _WorldMapScreenState extends State<WorldMapScreen> {
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: !_loading && unlocked ? () => _openWorld(world) : null,
+        onTap: !_loading && !_signingOut && unlocked
+            ? () => _openWorld(world)
+            : null,
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Row(

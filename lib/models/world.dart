@@ -79,6 +79,9 @@ const worlds = [
     icon: Icons.location_city,
     questionCount: 10,
     requiredPoints: 3200,
+    isPlayable: true,
+    accent: Color(0xFFFF8BE7),
+    surface: Color(0xFF38234D),
   ),
   World(
     id: 'core',
@@ -87,5 +90,8 @@ const worlds = [
     icon: Icons.auto_awesome,
     questionCount: 20,
     requiredPoints: 4200,
+    isPlayable: true,
+    accent: Color(0xFFFFD980),
+    surface: Color(0xFF26254E),
   ),
 ];

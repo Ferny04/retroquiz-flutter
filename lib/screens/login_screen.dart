@@ -110,6 +110,7 @@ class _LoginScreenState extends State<LoginScreen> {
           MaterialPageRoute<void>(
             builder: (context) => WorldMapScreen(
               isDemo: false,
+              authService: widget.authService,
               progressService: widget.progressService,
               questionService: widget.questionService,
               avatarService: widget.avatarService,
@@ -314,6 +315,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 MaterialPageRoute<void>(
                                   builder: (context) => WorldMapScreen(
                                     isDemo: false,
+                                    authService: widget.authService,
                                     progressService: widget.progressService,
                                     questionService: widget.questionService,
                                     avatarService: widget.avatarService,

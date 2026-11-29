@@ -272,7 +272,7 @@ class _QuizScreenState extends State<QuizScreen> {
                       child: Text(
                         _questionIndex == questions.length - 1
                             ? 'Ver resultado'
-                            : 'Siguiente pregunta',
+                            : 'Avanzar',
                       ),
                     ),
                   ],

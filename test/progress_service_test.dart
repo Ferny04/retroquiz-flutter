@@ -197,10 +197,58 @@ void main() {
     expect(progress.totalScore, 1700);
   });
 
+  test('Guarda y recarga Neón y Núcleo con máximos independientes', () async {
+    final neon = worlds[4];
+    final core = worlds.last;
+    for (final (world, id, score) in [
+      (neon, 'neon', 1000),
+      (core, 'core', 2000),
+    ]) {
+      final result = await service.saveProgress(
+        world: world,
+        userId: userId,
+        score: score,
+      );
+      expect(result.progress.worldId, id);
+      expect(stored[id]?['best_score'], score);
+    }
+    final repeat = await service.saveProgress(
+      world: core,
+      userId: userId,
+      score: 1000,
+    );
+    expect(repeat.previousBestScore, 2000);
+    expect(repeat.progress.bestScore, 2000);
+    final reloaded = await SupabaseProgressService(client).loadProgress();
+    expect(reloaded.byWorld.keys.toSet(), {'neon', 'core'});
+    expect(reloaded.totalScore, 3000);
+    expect(reloaded.isAdventureCompleted, isTrue);
+  });
+
   test('Rechaza un mundo sin cuestionario antes de llamar a la RPC', () async {
+    final unavailable = World(
+      id: 'test',
+      order: 7,
+      name: 'Mundo sin cuestionario',
+      icon: volcanicWorld.icon,
+      questionCount: 10,
+      requiredPoints: 0,
+    );
+    await expectLater(
+      service.saveProgress(world: unavailable, userId: userId, score: 1000),
+      throwsArgumentError,
+    );
+    expect(writes, 0);
+  });
+
+  test('Rechaza resultados fuera del máximo de Neón y Núcleo', () async {
     for (final world in worlds.skip(4)) {
       await expectLater(
-        service.saveProgress(world: world, userId: userId, score: 1000),
+        service.saveProgress(
+          world: world,
+          userId: userId,
+          score: world.maxScore + 100,
+        ),
         throwsArgumentError,
       );
     }
