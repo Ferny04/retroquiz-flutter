@@ -127,12 +127,7 @@ void main() {
           expect(tester.widget<Opacity>(opacity).opacity, 1);
           expect(find.text('Puntos: ${(i + 1) * 100}'), findsOneWidget);
         } else {
-          final correction = find.text('Respuesta correcta: $correctAnswer');
-          expect(correction, findsOneWidget);
-          expect(
-            tester.widget<Text>(correction).style!.color,
-            Colors.greenAccent,
-          );
+          expect(find.textContaining('Respuesta correcta:'), findsNothing);
           expect(find.text('+100 puntos'), findsNothing);
         }
         final next = find.text(i == 9 ? 'Ver resultado' : 'Avanzar');

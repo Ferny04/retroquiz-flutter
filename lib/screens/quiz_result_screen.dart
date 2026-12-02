@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/quiz_mode.dart';
 import '../models/world.dart';
 import '../models/world_progress.dart';
 import '../services/progress_service.dart';
@@ -11,7 +12,7 @@ class QuizResultScreen extends StatefulWidget {
     required this.world,
     required this.correctAnswers,
     required this.totalQuestions,
-    this.isDemo = true,
+    this.mode = QuizMode.demo,
     this.userId,
     this.progressService = const UnavailableProgressService(),
   });
@@ -19,7 +20,7 @@ class QuizResultScreen extends StatefulWidget {
   final World world;
   final int correctAnswers;
   final int totalQuestions;
-  final bool isDemo;
+  final QuizMode mode;
   final String? userId;
   final ProgressService progressService;
 
@@ -35,8 +36,9 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
   bool _victoryLoadFailed = false;
 
   int get _score => widget.correctAnswers * pointsPerCorrectAnswer;
+  bool get _isReview => widget.mode == QuizMode.review;
   bool get _canOpenVictory =>
-      !widget.isDemo &&
+      widget.mode == QuizMode.adventure &&
       widget.world.id == worlds.last.id &&
       _saved?.progress.completed == true;
 
@@ -47,7 +49,7 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
   }
 
   Future<void> _saveProgress() async {
-    if (widget.isDemo || _saving || _saved != null) return;
+    if (widget.mode != QuizMode.adventure || _saving || _saved != null) return;
     setState(() {
       _saving = true;
       _error = null;
@@ -126,10 +128,12 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
                   children: [
                     Icon(world.icon, color: world.accent, size: 80),
                     const SizedBox(height: 16),
-                    const Text(
-                      '¡Expedición completada!',
+                    Text(
+                      _isReview
+                          ? '¡Repaso completado!'
+                          : '¡Expedición completada!',
                       textAlign: TextAlign.center,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontSize: 26,
                         fontWeight: FontWeight.bold,
                       ),
@@ -152,22 +156,32 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
                             Text(
                               'Incorrectas: ${widget.totalQuestions - widget.correctAnswers}',
                             ),
-                            const SizedBox(height: 20),
-                            Text(
-                              'Puntuación total: $_score',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 24,
-                                color: world.accent,
-                                fontWeight: FontWeight.bold,
+                            if (!_isReview) ...[
+                              const SizedBox(height: 20),
+                              Text(
+                                'Puntuación total: $_score',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 24,
+                                  color: world.accent,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
-                            ),
+                            ],
                           ],
                         ),
                       ),
                     ),
                     const SizedBox(height: 24),
-                    if (widget.isDemo)
+                    if (_isReview) ...[
+                      const Text('El repaso no modifica tu progreso.'),
+                      TextButton.icon(
+                        onPressed: () => Navigator.pop(context, true),
+                        icon: const Icon(Icons.replay),
+                        label: const Text('Repasar de nuevo'),
+                      ),
+                    ],
+                    if (widget.mode == QuizMode.demo)
                       const Text('Demostración: el progreso no se guarda.'),
                     if (_saving) const Text('Guardando progreso…'),
                     if (saved != null) ...[

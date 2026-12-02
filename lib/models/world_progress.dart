@@ -46,6 +46,25 @@ class PlayerProgress {
 
   bool isUnlocked(World world) =>
       previousWorldCompleted(world) && pointsUntil(world) == 0;
+
+  ReviewAccess? reviewAccess(World world, String? userId) {
+    final record = byWorld[world.id];
+    if (userId == null ||
+        !world.isPlayable ||
+        !isUnlocked(world) ||
+        record?.completed != true ||
+        record?.userId != userId) {
+      return null;
+    }
+    return ReviewAccess._(world, userId);
+  }
+}
+
+class ReviewAccess {
+  const ReviewAccess._(this.world, this.userId);
+
+  final World world;
+  final String userId;
 }
 
 class ProgressUpdate {

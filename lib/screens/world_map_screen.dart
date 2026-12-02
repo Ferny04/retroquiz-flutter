@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/quiz_mode.dart';
 import '../models/world.dart';
 import '../models/world_progress.dart';
 import '../services/auth_service.dart';
@@ -33,11 +34,17 @@ class _WorldMapScreenState extends State<WorldMapScreen> {
   PlayerProgress? _progress;
   bool _loading = false;
   bool _signingOut = false;
+  bool _openingWorld = false;
   String? _error;
 
   bool _isUnlocked(World world) =>
       world.order == 1 ||
       (!widget.isDemo && _progress?.isUnlocked(world) == true);
+
+  ReviewAccess? _reviewAccess(World world) {
+    if (widget.isDemo || widget.questionService == null) return null;
+    return _progress?.reviewAccess(world, widget.progressService.activeUserId);
+  }
 
   @override
   void initState() {
@@ -67,30 +74,48 @@ class _WorldMapScreenState extends State<WorldMapScreen> {
     }
   }
 
-  Future<void> _openWorld(World world) async {
-    if (_loading || _signingOut || !_isUnlocked(world)) return;
+  Future<void> _openWorld(World world, {QuizMode? mode}) async {
+    if (_loading || _signingOut || _openingWorld || !_isUnlocked(world)) return;
     if (!world.isPlayable) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('${world.name} desbloqueado · Próximamente')),
       );
       return;
     }
-    await Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (context) => QuizScreen(
-          world: world,
-          isDemo: widget.isDemo,
-          progressService: widget.progressService,
-          questionService: widget.questionService,
+    final review = mode == QuizMode.review;
+    final access = review ? _reviewAccess(world) : null;
+    if (review && access == null) {
+      setState(() {});
+      return;
+    }
+    _openingWorld = true;
+    try {
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (context) => access == null
+              ? QuizScreen(
+                  world: world,
+                  isDemo: widget.isDemo,
+                  progressService: widget.progressService,
+                  questionService: widget.questionService,
+                )
+              : QuizScreen.review(
+                  access: access,
+                  progressService: widget.progressService,
+                  questionService: widget.questionService!,
+                ),
         ),
-      ),
-    );
-    if (mounted) await _loadProgress();
+      );
+      if (mounted && !review) await _loadProgress();
+      if (mounted && review) setState(() {});
+    } finally {
+      _openingWorld = false;
+    }
   }
 
   Future<void> _signOut(AuthService auth) async {
-    if (_signingOut) return;
+    if (_signingOut || _openingWorld) return;
     setState(() => _signingOut = true);
     try {
       await auth.signOut();
@@ -206,6 +231,7 @@ class _WorldMapScreenState extends State<WorldMapScreen> {
     final unlocked = _isUnlocked(world);
     final record = progress?.byWorld[world.id];
     final accent = unlocked ? world.accent : Colors.white38;
+    final canOpen = !_loading && !_signingOut && unlocked;
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
@@ -217,9 +243,7 @@ class _WorldMapScreenState extends State<WorldMapScreen> {
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: !_loading && !_signingOut && unlocked
-            ? () => _openWorld(world)
-            : null,
+        onTap: canOpen ? () => _openWorld(world) : null,
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Row(
@@ -247,6 +271,27 @@ class _WorldMapScreenState extends State<WorldMapScreen> {
                     ),
                     if (progress != null && world.isPlayable)
                       Text('Mejor puntuación: ${record?.bestScore ?? '—'}'),
+                    if (!widget.isDemo &&
+                        unlocked &&
+                        world.isPlayable &&
+                        record?.completed == true)
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          TextButton(
+                            onPressed: canOpen ? () => _openWorld(world) : null,
+                            child: const Text('Mejorar récord'),
+                          ),
+                          if (_reviewAccess(world) != null)
+                            OutlinedButton(
+                              onPressed: canOpen
+                                  ? () =>
+                                        _openWorld(world, mode: QuizMode.review)
+                                  : null,
+                              child: const Text('Repasar mundo'),
+                            ),
+                        ],
+                      ),
                   ],
                 ),
               ),

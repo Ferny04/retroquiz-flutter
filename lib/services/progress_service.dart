@@ -7,6 +7,7 @@ abstract class ProgressService {
   const ProgressService();
 
   String? get currentUserId;
+  String? get activeUserId => currentUserId;
   Future<PlayerProgress> loadProgress();
   Future<ProgressUpdate> saveProgress({
     required World world,
@@ -44,6 +45,12 @@ class SupabaseProgressService extends ProgressService {
 
   @override
   String? get currentUserId => client.auth.currentUser?.id;
+
+  @override
+  String? get activeUserId {
+    final session = client.auth.currentSession;
+    return session == null || session.isExpired ? null : session.user.id;
+  }
 
   @override
   Future<PlayerProgress> loadProgress() async {

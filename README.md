@@ -1,8 +1,31 @@
 # RetroQuiz: Aventura Multiverso
 
-El noveno avance habilita Ciudad Neón y Núcleo del Universo. Los seis mundos
-comparten el banco oficial y guardan un récord independiente por jugador.
-Completar y guardar Núcleo concede el reconocimiento Polímata.
+RetroQuiz es un juego de trivia educativa para Android. El objetivo es recorrer
+seis mundos de temática espacial, practicar con preguntas de seis disciplinas
+y alcanzar el reconocimiento Polímata al completar el Núcleo del Universo.
+Cada cuenta conserva sus mejores récords y puede repasar los mundos completados.
+
+## Tecnologías y estructura
+
+El cliente usa Flutter, Dart y Material 3. Supabase Auth gestiona cuentas y
+sesiones, PostgreSQL guarda el banco y los récords, y Supabase Storage guarda
+los avatares privados. Rive reproduce el robot de login, `app_links` recibe el
+enlace de recuperación en Android y `shared_preferences` guarda el historial
+local de preguntas vistas.
+
+| Ruta | Contenido |
+| --- | --- |
+| `lib/main.dart` | Inicialización de Supabase, tema y recepción del enlace de recuperación |
+| `lib/screens/` y `lib/widgets/` | Bienvenida, autenticación, mapa, cuestionario, resultados, victoria y avatar |
+| `lib/models/` | Mundo, pregunta, progreso y modo de juego |
+| `lib/data/` | Banco oficial local y selección de preguntas |
+| `lib/services/` | Autenticación, avatar, banco remoto, progreso e historial local |
+| `assets/` | Animación Rive del login |
+| `supabase/migrations/` | SQL versionado del 004 al 009 |
+| `test/` y `tool/` | Pruebas automatizadas y comprobación del banco SQL |
+
+La [auditoría y guía de validación final](docs/validacion-final.md) relaciona
+los requisitos con las pruebas y organiza la comprobación en el Pixel 10.
 
 ## Alcance actual
 
@@ -25,6 +48,7 @@ Completar y guardar Núcleo concede el reconocimiento Polímata.
 - Reino Arcoíris requiere completar Planeta Volcánico y acumular 700 puntos.
   El mapa muestra los mundos bloqueados, disponibles y completados.
 - Pantalla de victoria y reconocimiento Polímata por cuenta.
+- Repaso de mundos completados, con resultados educativos y sin modificar el progreso.
 - Recuperación de contraseña en Android con enlace y PKCE.
 
 Consulta las [reglas de progresión](#mundos-y-progresión) y la
@@ -55,9 +79,47 @@ el récord del mundo y solo la diferencia incrementa el total.
 umbral y la disponibilidad. `QuizScreen` usa ese modelo para configurar la
 partida y `QuizResultScreen` usa el mismo mundo para identificar el resultado.
 El servidor devuelve el récord anterior y el guardado. En la demostración,
-solo se abre Planeta Volcánico y se usa el banco local. El avance 10 queda
-pendiente e incluye modo repaso, pruebas integrales,
-correcciones y documentación final.
+solo se abre Planeta Volcánico y se usa el banco local.
+
+### Modo repaso
+
+En cada tarjeta completada de la aventura, **Mejorar récord** inicia un intento
+puntuable y **Repasar mundo** inicia una práctica. Ambos usan el cuestionario,
+las cuatro opciones y la retroalimentación del mundo. El repaso muestra
+**MODO REPASO — Sin puntos adicionales** y termina con el total de preguntas,
+los aciertos y los errores. Desde ahí puedes **Repasar de nuevo** o **Volver
+al mapa**.
+
+| Modalidad | Preguntas | Efecto en la aventura |
+| --- | --- | --- |
+| Intento puntuable | 10 por mundo y 20 en Núcleo | 100 puntos por acierto. Supabase conserva el máximo por mundo. Un Núcleo guardado permite ver la victoria |
+| Repaso | 10 por mundo y 20 en Núcleo | Resultados educativos. Récords, total, desbloqueos y Polímata permanecen intactos |
+| Demostración | 10 en Volcánico | Vista previa local con puntos ilustrativos y sin acceso al progreso de cuenta |
+
+El mapa exige una sesión vigente, un mundo desbloqueado y un registro de
+finalización de la cuenta actual. El cuestionario vuelve a comprobar la cuenta
+al cargar, responder o avanzar. La pantalla de resultados de repaso recibe los
+conteos y solo el modo aventura puede iniciar el guardado puntuable o abrir
+la victoria. Volver al mapa desde el repaso reutiliza el progreso que ya se mostró.
+
+Desde este avance, la instalación guarda los IDs oficiales de tres dígitos
+de las preguntas presentadas en partidas autenticadas. Conserva un conjunto por
+identificador de cuenta, compartido entre los seis mundos. Las preguntas de
+partidas abandonadas cuentan desde que se muestran, aunque queden sin responder.
+Las preguntas pendientes de la selección y la demostración quedan fuera del
+historial. Si se cierra la app antes de que se complete una escritura local,
+esa pregunta podría volver a aparecer.
+
+Cada repaso selecciona al azar primero entre las preguntas sin registrar y
+completa con preguntas vistas cuando quedan menos de 10 o 20 nuevas. La lista
+procura alternar categorías según la disponibilidad y cada ID aparece una sola
+vez por partida. Las selecciones puntuables conservan la mezcla habitual.
+
+El historial persiste al reiniciar y al cambiar de cuenta en la misma
+instalación. No contiene credenciales y no se sincroniza con Supabase. Borrar
+los datos de la app lo elimina. Los intentos previos al avance 10 carecen de
+historial recuperable. Si falla el almacenamiento local, el repaso sigue
+disponible con el historial accesible en ese momento.
 
 ### Banco oficial
 
@@ -493,8 +555,10 @@ Consulta la [documentación de redirecciones](https://supabase.com/docs/guides/a
 
 ## Ejecutar desde PowerShell
 
-Requiere Flutter 3.47.0 o superior con Dart `^3.13.2`, un dispositivo/emulador o
-destino de escritorio/web configurado, y conexión a Internet para autenticar.
+Para Android, instala Flutter 3.47.0 o superior compatible con Dart `^3.13.2`,
+Android Studio con su SDK, y prepara un emulador o dispositivo. Comprueba el
+entorno con `flutter doctor`. La aventura autenticada requiere conexión y la
+Publishable key del proyecto. La vista previa funciona sin credenciales.
 
 ```powershell
 Set-Location 'D:\Flutter_Proyectos\retroquiz'
@@ -516,6 +580,10 @@ Remove-Variable retroquizPublishableKey
 `--dart-define` es un valor de compilación: si cambias la clave, detén y ejecuta
 la app de nuevo; un hot reload no lo actualiza. Android incluye permiso de
 Internet y macOS permiso de conexiones salientes.
+
+Para el Pixel 10 y los comandos de compilación debug y release consulta la
+[guía final](docs/validacion-final.md#preparar-el-pixel-10-y-el-apk). La
+configuración actual de release usa la firma de depuración.
 
 ## Ejecutar desde Android Studio
 
@@ -599,6 +667,22 @@ desplazamiento del mapa en pantallas pequeñas con plataformas Android/iOS.
 Las pruebas de avatar verifican la ruta por cuenta, la descarga autenticada, el
 reemplazo del objeto, la validación local, los avisos de error y la demo con una
 sesión previa. Usan dobles de prueba y respuestas HTTP simuladas.
+Las de repaso cubren acceso por cuenta, 10 y 20 preguntas, preferencia por
+preguntas nuevas, agotamiento, abandono, reintento, repetición y ausencia de
+escrituras de progreso. La guía final incluye la matriz de pruebas por requisito.
+
+## Límites y recursos
+
+La base conserva una fila por jugador y mundo con el mejor récord y la marca
+de finalización. Los aciertos y errores de un intento se muestran al terminar
+y se pierden al salir de sus resultados. Flutter calcula la puntuación y la
+RPC comprueba la sesión, los límites y los desbloqueos. El catálogo oficial y
+su procedencia se describen en [Banco oficial](#banco-oficial).
+
+El mapa usa colores y componentes del proyecto e iconos de Material. El robot
+de login se reproduce con Rive desde `assets/animations/robot-login.riv`. El
+repositorio carece de una atribución o licencia específica verificable para
+ese archivo, por lo que su procedencia queda pendiente de documentar.
 
 El mapa conserva un único `ListView`: respecto al commit `cc5b4fa`, el tercer
 avance solo agregó el aviso de demo y un espacio de 16 píxeles. No se modifican

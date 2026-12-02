@@ -1,23 +1,39 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../data/questions_data.dart';
 import '../models/question.dart';
+import '../models/quiz_mode.dart';
 import '../models/world.dart';
+import '../models/world_progress.dart';
 import '../services/progress_service.dart';
 import '../services/question_service.dart';
+import '../services/seen_questions_store.dart';
 import 'quiz_result_screen.dart';
 
 class QuizScreen extends StatefulWidget {
   const QuizScreen({
     super.key,
     required this.world,
-    this.isDemo = true,
+    bool isDemo = true,
     this.progressService = const UnavailableProgressService(),
     this.questionService,
-  });
+  }) : _reviewUserId = null,
+       mode = isDemo ? QuizMode.demo : QuizMode.adventure;
+
+  QuizScreen.review({
+    super.key,
+    required ReviewAccess access,
+    required this.progressService,
+    required QuestionService this.questionService,
+  }) : world = access.world,
+       _reviewUserId = access.userId,
+       mode = QuizMode.review;
 
   final World world;
-  final bool isDemo;
+  final String? _reviewUserId;
+  final QuizMode mode;
   final ProgressService progressService;
   final QuestionService? questionService;
 
@@ -33,36 +49,80 @@ class _QuizScreenState extends State<QuizScreen> {
   int? _selectedAnswer;
   String? _userId;
   bool _finished = false;
+  bool _loadingQuestions = false;
+  static const _seenQuestions = SeenQuestionsStore();
+
+  bool get _isReview => widget.mode == QuizMode.review;
+  bool get _reviewSessionChanged =>
+      _isReview && widget.progressService.activeUserId != _userId;
 
   @override
   void initState() {
     super.initState();
-    _userId = widget.isDemo ? null : widget.progressService.currentUserId;
+    _userId = switch (widget.mode) {
+      QuizMode.demo => null,
+      QuizMode.adventure => widget.progressService.currentUserId,
+      QuizMode.review => widget._reviewUserId,
+    };
     final service = widget.questionService;
-    if (widget.isDemo || service == null) {
+    if (widget.mode == QuizMode.demo || service == null) {
       _questions = selectGameQuestions(count: widget.world.questionCount);
+      _rememberCurrentQuestion();
     } else {
       _loadQuestions(service);
     }
   }
 
   Future<void> _loadQuestions(QuestionService service) async {
-    if (_questionLoadFailed) setState(() => _questionLoadFailed = false);
+    if (_loadingQuestions || _reviewSessionChanged) return;
+    _loadingQuestions = true;
+    if (_questionLoadFailed || _questions != null) {
+      setState(() {
+        _questionLoadFailed = false;
+        _questions = null;
+        _questionIndex = 0;
+        _correctAnswers = 0;
+        _selectedAnswer = null;
+        _finished = false;
+      });
+    }
     try {
       final bank = await service.loadQuestions();
+      if (!mounted || ModalRoute.of(context)?.isActive == false) return;
+      final seen = _isReview ? await _seenQuestions.load(_userId!) : <String>{};
+      if (!mounted || ModalRoute.of(context)?.isActive == false) return;
+      if (_reviewSessionChanged) {
+        setState(() => _questionLoadFailed = true);
+        return;
+      }
       final questions = selectGameQuestions(
         count: widget.world.questionCount,
         bank: bank,
+        seenQuestionIds: seen,
       );
-      if (mounted) setState(() => _questions = questions);
+      setState(() => _questions = questions);
+      _rememberCurrentQuestion();
     } catch (_) {
       if (mounted) setState(() => _questionLoadFailed = true);
+    } finally {
+      _loadingQuestions = false;
+    }
+  }
+
+  void _rememberCurrentQuestion() {
+    final userId = _userId;
+    if (userId != null && widget.progressService.activeUserId == userId) {
+      unawaited(_seenQuestions.record(userId, _questions![_questionIndex].id));
     }
   }
 
   void _answer(int index) {
     // También protege contra dos toques antes de reconstruir la pantalla.
-    if (_selectedAnswer != null) return;
+    if (_selectedAnswer != null || _finished) return;
+    if (_reviewSessionChanged) {
+      setState(() {});
+      return;
+    }
     setState(() {
       _selectedAnswer = index;
       if (index == _questions![_questionIndex].correctAnswerIndex) {
@@ -73,36 +133,59 @@ class _QuizScreenState extends State<QuizScreen> {
 
   Future<void> _nextQuestion() async {
     if (_selectedAnswer == null || _finished) return;
+    if (_reviewSessionChanged) {
+      setState(() {});
+      return;
+    }
     final questions = _questions!;
     if (_questionIndex == questions.length - 1) {
       _finished = true;
       // Espera el resultado antes de cerrar la partida y recargar el mapa.
-      await Navigator.push(
+      final repeatReview = await Navigator.push<bool>(
         context,
-        MaterialPageRoute<void>(
+        MaterialPageRoute<bool>(
           builder: (context) => QuizResultScreen(
             world: widget.world,
             correctAnswers: _correctAnswers,
             totalQuestions: questions.length,
-            isDemo: widget.isDemo,
-            userId: _userId,
-            progressService: widget.progressService,
+            mode: widget.mode,
+            userId: _isReview ? null : _userId,
+            progressService: _isReview
+                ? const UnavailableProgressService()
+                : widget.progressService,
           ),
         ),
       );
-      if (mounted) Navigator.pop(context);
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      if (_isReview && repeatReview == true && !_reviewSessionChanged) {
+        await _loadQuestions(widget.questionService!);
+      } else {
+        Navigator.pop(context);
+      }
       return;
     }
     setState(() {
       _questionIndex++;
       _selectedAnswer = null;
     });
+    _rememberCurrentQuestion();
   }
 
   @override
   Widget build(BuildContext context) {
     final world = widget.world;
     final questions = _questions;
+    if (_reviewSessionChanged) {
+      return Scaffold(
+        appBar: AppBar(title: Text(world.name)),
+        body: const Center(
+          child: Padding(
+            padding: EdgeInsets.all(20),
+            child: Text('Inicia sesión de nuevo para repasar este mundo.'),
+          ),
+        ),
+      );
+    }
     if (questions == null) {
       return Scaffold(
         appBar: AppBar(title: Text(world.name)),
@@ -117,8 +200,11 @@ class _QuizScreenState extends State<QuizScreen> {
                         'No se pudieron cargar las preguntas. Revisa tu conexión.',
                       ),
                       TextButton(
-                        onPressed: () =>
-                            _loadQuestions(widget.questionService!),
+                        onPressed: () {
+                          if (_questionLoadFailed) {
+                            _loadQuestions(widget.questionService!);
+                          }
+                        },
                         child: const Text('Reintentar carga'),
                       ),
                     ],
@@ -161,7 +247,9 @@ class _QuizScreenState extends State<QuizScreen> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'Puntos: ${_correctAnswers * pointsPerCorrectAnswer}',
+                    _isReview
+                        ? 'MODO REPASO — Sin puntos adicionales'
+                        : 'Puntos: ${_correctAnswers * pointsPerCorrectAnswer}',
                     style: TextStyle(color: world.accent),
                   ),
                   const SizedBox(height: 20),
@@ -227,8 +315,8 @@ class _QuizScreenState extends State<QuizScreen> {
                               fontSize: 18,
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          if (correct)
+                          if (correct) const SizedBox(height: 8),
+                          if (correct && !_isReview)
                             // Se crea al acertar y no se reinicia al reconstruir.
                             TweenAnimationBuilder<double>(
                               key: ValueKey('points_${question.id}'),
@@ -249,14 +337,6 @@ class _QuizScreenState extends State<QuizScreen> {
                                   alignment: Alignment.centerLeft,
                                   child: child,
                                 ),
-                              ),
-                            )
-                          else
-                            Text(
-                              'Respuesta correcta: ${question.options[question.correctAnswerIndex]}',
-                              style: const TextStyle(
-                                color: Colors.greenAccent,
-                                fontSize: 18,
                               ),
                             ),
                         ],
